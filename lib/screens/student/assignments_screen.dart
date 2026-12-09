@@ -11,15 +11,15 @@ import '../../widgets/common.dart';
 // ============================================================
 // MÀU SẮC
 // ============================================================
-const Color _primary = Color(0xFF8FA8B8);
+const Color _primary = Color(0xFF696969);
 const Color _surface = Colors.white;
-const Color _background = Color(0xFFFAFBFC);
+const Color _background = Color(0xFFFBFBFB);
 const Color _success = Color(0xFF91A99A);
 const Color _danger = Color(0xFFC49A9A);
 const Color _warning = Color(0xFFC3AE8C);
-const Color _text = Color(0xFF303943);
-const Color _muted = Color(0xFF9299A1);
-const Color _border = Color(0xFFEDF0F2);
+const Color _text = Color(0xFF202020);
+const Color _muted = Color(0xFF696969);
+const Color _border = Color(0xFFF0F0F0);
 // ============================================================
 // DANH SÁCH BÀI TẬP
 // ============================================================
@@ -238,7 +238,7 @@ class AssignmentsScreen extends StatelessWidget {
             child: LinearProgressIndicator(
               value: completedPercent,
               minHeight: 7,
-              backgroundColor: const Color(0xFFEDF1F5),
+              backgroundColor: const Color(0xFFF0F0F0),
               color: _success,
             ),
           ),
@@ -346,9 +346,9 @@ class _AssignmentCard extends StatelessWidget {
   Color get _typeColor {
     switch (assignment.type) {
       case 3:
-        return const Color(0xFF7954B8);
+        return const Color(0xFF393939);
       case 2:
-        return const Color(0xFF16869B);
+        return const Color(0xFF414141);
       default:
         return _primary;
     }
@@ -550,7 +550,7 @@ class _StatusLabel extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: color.withOpacity(0.10),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         text,
@@ -831,7 +831,7 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
                 width: 43,
                 height: 43,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1F7),
+                  color: const Color(0xFFF0F0F0),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: const Icon(
@@ -1039,7 +1039,7 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: const Color(0xFFFAFAFA),
             borderRadius: BorderRadius.circular(9),
             border: Border.all(color: _border),
           ),
@@ -1104,7 +1104,7 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: const Color(0xFFFAFAFA),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: _file == null ? _border : _primary,
@@ -1147,7 +1147,7 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
             Container(
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F5FA),
+                color: const Color(0xFFF4F4F4),
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Row(
@@ -1203,7 +1203,7 @@ class _AssignmentDetailScreenState extends State<AssignmentDetailScreen> {
                   : () => _submit(reload),
               style: FilledButton.styleFrom(
                 backgroundColor: _primary,
-                disabledBackgroundColor: const Color(0xFFB8C5D0),
+                disabledBackgroundColor: const Color(0xFFC3C3C3),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(9),
                 ),

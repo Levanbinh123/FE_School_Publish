@@ -21,12 +21,12 @@ class _AdminHomeState extends State<AdminHome> {
   bool _sidebarExpanded = true;
 
   // Bảng màu xanh ghi dịu, đồng bộ Dashboard.
-  static const Color _primaryColor = Color(0xFF496B8D);
-  static const Color _backgroundColor = Color(0xFFF5F7F9);
-  static const Color _borderColor = Color(0xFFE7EBEF);
-  static const Color _textColor = Color(0xFF293746);
-  static const Color _secondaryTextColor = Color(0xFF7B8794);
-  static const Color _selectedColor = Color(0xFFEAF0F5);
+  static const Color _primaryColor = Color(0xFF3B3B3B);
+  static const Color _backgroundColor = Color(0xFFF7F7F7);
+  static const Color _borderColor = Color(0xFFEAEAEA);
+  static const Color _textColor = Color(0xFF1F1F1F);
+  static const Color _secondaryTextColor = Color(0xFF696969);
+  static const Color _selectedColor = Color(0xFFEFEFEF);
 
   static const List<String> _titles = [
     'Tổng quan',
@@ -196,9 +196,7 @@ class _AdminHomeState extends State<AdminHome> {
   // ============================================================
 
   Widget _buildSidebar({required bool expanded, required bool isAdmin}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeInOut,
+    return Container(
       width: expanded ? 248 : 76,
       color: Colors.white,
       child: Column(
@@ -397,7 +395,7 @@ class _AdminHomeState extends State<AdminHome> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: _backgroundColor,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: _borderColor),
               ),
               child: Row(

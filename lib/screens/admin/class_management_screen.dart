@@ -6,8 +6,8 @@ import 'schedules_screen.dart';
 class ClassManagementScreen extends StatelessWidget {
   const ClassManagementScreen({super.key});
 
-  static const Color _primary = Color(0xFF315F91);
-  static const Color _background = Color(0xFFF5F6F8);
+  static const Color _primary = Color(0xFF343434);
+  static const Color _background = Color(0xFFF6F6F6);
 
   @override
   Widget build(BuildContext context) {

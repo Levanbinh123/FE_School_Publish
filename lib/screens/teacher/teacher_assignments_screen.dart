@@ -1217,7 +1217,7 @@ class _TeacherAssignmentDetailState extends State<TeacherAssignmentDetail> {
                 title: 'Tổng sinh viên',
                 value: total,
                 icon: Icons.people_alt_outlined,
-                color: Colors.blue,
+                color: Colors.black87,
                 description: 'Sĩ số lớp học phần',
               ),
               _statCard(
@@ -1238,7 +1238,7 @@ class _TeacherAssignmentDetailState extends State<TeacherAssignmentDetail> {
                 title: 'Đã chấm điểm',
                 value: graded,
                 icon: Icons.task_alt_outlined,
-                color: Colors.purple,
+                color: Colors.black54,
                 description: '$notGraded bài đang chờ chấm',
               ),
             ];
@@ -1276,7 +1276,7 @@ class _TeacherAssignmentDetailState extends State<TeacherAssignmentDetail> {
                 ),
                 const SizedBox(height: 12),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                   child: LinearProgressIndicator(value: percent, minHeight: 9),
                 ),
                 const SizedBox(height: 8),

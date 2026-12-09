@@ -11,11 +11,11 @@ import '../../widgets/form_sheet.dart';
 // THEME
 // ============================================================
 
-const _primary = Color(0xFF3569A8);
-const _background = Color(0xFFF5F7FA);
-const _border = Color(0xFFE6EAF0);
-const _muted = Color(0xFF718096);
-const _text = Color(0xFF263445);
+const _primary = Color(0xFF393939);
+const _background = Color(0xFFF7F7F7);
+const _border = Color(0xFFEAEAEA);
+const _muted = Color(0xFF696969);
+const _text = Color(0xFF1D1D1D);
 
 // ============================================================
 // WIDGET DÙNG CHUNG
@@ -29,7 +29,7 @@ Widget _personAvatar(String name, {IconData icon = Icons.person_outline}) {
     height: 44,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: const Color(0xFFEAF1F9),
+      color: const Color(0xFFF0F0F0),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(

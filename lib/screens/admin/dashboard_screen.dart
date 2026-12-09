@@ -7,11 +7,11 @@ import '../../widgets/common.dart';
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
-  static const Color primary = Color(0xFF496B8D);
-  static const Color background = Color(0xFFF5F7F9);
-  static const Color textColor = Color(0xFF293746);
-  static const Color secondaryText = Color(0xFF7B8794);
-  static const Color borderColor = Color(0xFFE7EBEF);
+  static const Color primary = Color(0xFF3B3B3B);
+  static const Color background = Color(0xFFF7F7F7);
+  static const Color textColor = Color(0xFF1F1F1F);
+  static const Color secondaryText = Color(0xFF696969);
+  static const Color borderColor = Color(0xFFEAEAEA);
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +289,7 @@ class DashboardScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF496B8D),
+        color: const Color(0xFF3B3B3B),
         borderRadius: BorderRadius.circular(15),
       ),
       child: Column(
@@ -328,7 +328,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   '$percent%',
@@ -346,7 +346,7 @@ class DashboardScreen extends StatelessWidget {
 
           const Text(
             'Số tiền đã thu',
-            style: TextStyle(color: Color(0xFFDCE5ED), fontSize: 13),
+            style: TextStyle(color: Color(0xFFE4E4E4), fontSize: 13),
           ),
 
           const SizedBox(height: 6),
@@ -371,7 +371,7 @@ class DashboardScreen extends StatelessWidget {
               minHeight: 8,
               backgroundColor: Colors.white.withValues(alpha: 0.22),
               valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFDCE8F2),
+                Color(0xFFE6E6E6),
               ),
             ),
           ),
@@ -383,7 +383,7 @@ class DashboardScreen extends StatelessWidget {
             children: [
               const Text(
                 'Tiến độ thu học phí',
-                style: TextStyle(color: Color(0xFFDCE5ED), fontSize: 12),
+                style: TextStyle(color: Color(0xFFE4E4E4), fontSize: 12),
               ),
               Flexible(
                 child: Text(
@@ -419,7 +419,7 @@ class DashboardScreen extends StatelessWidget {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: const Color(0xFFEAF0F5),
+            color: const Color(0xFFEFEFEF),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: primary, size: 20),
@@ -509,13 +509,11 @@ class DashboardScreen extends StatelessWidget {
                 width: 31,
                 height: 31,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEDF2F6),
+                  color: const Color(0xFFF1F1F1),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(item.icon, color: primary, size: 18),
               ),
-              const Spacer(),
-              const Icon(Icons.more_horiz, color: Color(0xFFB2BBC4), size: 19),
             ],
           ),
 
@@ -555,7 +553,7 @@ class DashboardScreen extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: borderColor),
         ),
         child: Row(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
@@ -20,10 +21,10 @@ class _FeesScreenState extends State<FeesScreen> {
   String _search = '';
   bool _openingPayment = false;
 
-  static const Color primary = Color(0xFF315F85);
-  static const Color background = Color(0xFFF6F8FA);
-  static const Color muted = Color(0xFF718096);
-  static const Color border = Color(0xFFE5EAF0);
+  static const Color primary = Color(0xFF333333);
+  static const Color background = Color(0xFFF8F8F8);
+  static const Color muted = Color(0xFF696969);
+  static const Color border = Color(0xFFE9E9E9);
   static const Color success = Color(0xFF26845B);
   static const Color danger = Color(0xFFD65353);
 
@@ -53,9 +54,15 @@ class _FeesScreenState extends State<FeesScreen> {
     try {
       final url = await createUrl(fee.id);
 
+      if (!context.mounted) return;
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        throw ApiException('Địa chỉ thanh toán không hợp lệ.');
+      }
       final ok = await launchUrl(
-        Uri.parse(url),
+        uri,
         mode: LaunchMode.externalApplication,
+        webOnlyWindowName: kIsWeb ? '_self' : null,
       );
 
       if (!context.mounted) return;
@@ -276,7 +283,7 @@ class _FeesScreenState extends State<FeesScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF293746),
+                    color: Color(0xFF1F1F1F),
                   ),
                 ),
 
@@ -374,11 +381,11 @@ class _FeesScreenState extends State<FeesScreen> {
           const SizedBox(height: 14),
 
           ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 9,
-              backgroundColor: const Color(0xFFEDF0F3),
+              backgroundColor: const Color(0xFFF0F0F0),
               valueColor: const AlwaysStoppedAnimation<Color>(success),
             ),
           ),
@@ -425,7 +432,7 @@ class _FeesScreenState extends State<FeesScreen> {
   Widget _overviewNumber(
     String title,
     String value, {
-    Color color = const Color(0xFF293746),
+    Color color = const Color(0xFF1F1F1F),
     bool alignEnd = false,
   }) {
     return Column(
@@ -513,7 +520,7 @@ class _FeesScreenState extends State<FeesScreen> {
       selected: selected,
       showCheckmark: false,
       label: Text('$label ($count)'),
-      selectedColor: const Color(0xFFE5EFF7),
+      selectedColor: const Color(0xFFEDEDED),
       backgroundColor: Colors.white,
       side: BorderSide(color: selected ? primary : border),
       labelStyle: TextStyle(
@@ -552,7 +559,7 @@ class _FeesScreenState extends State<FeesScreen> {
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
-                    color: Color(0xFF293746),
+                    color: Color(0xFF1F1F1F),
                   ),
                 ),
               ),
@@ -560,7 +567,7 @@ class _FeesScreenState extends State<FeesScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.09),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -617,7 +624,7 @@ class _FeesScreenState extends State<FeesScreen> {
                     Text(
                       fmtMoney(fee.amount),
                       style: const TextStyle(
-                        color: Color(0xFF293746),
+                        color: Color(0xFF1F1F1F),
                         fontWeight: FontWeight.bold,
                         fontSize: 19,
                       ),

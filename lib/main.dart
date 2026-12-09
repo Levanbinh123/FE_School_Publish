@@ -7,6 +7,7 @@ import 'screens/student/student_home.dart';
 import 'screens/student/fees_screen.dart';
 import 'screens/teacher/teacher_home.dart';
 import 'state/auth_provider.dart';
+import 'core/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,10 +28,7 @@ class SchoolApp extends StatelessWidget {
     return MaterialApp(
       title: 'SchoolProject',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF1565C0),
-      ),
+      theme: buildSchoolTheme(),
       home: const AuthGate(),
 
       // Nhận đường dẫn quay về từ SePay.

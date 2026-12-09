@@ -227,7 +227,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       case 1:
         return const Color(0xFF39805A);
       case 2:
-        return const Color(0xFF737B85);
+        return const Color(0xFF474747);
       default:
         return const Color(0xFFAE7833);
     }
@@ -240,7 +240,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE7EAEE)),
+        side: const BorderSide(color: Color(0xFFEAEAEA)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -255,7 +255,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF263445),
+                      color: Color(0xFF1D1D1D),
                     ),
                   ),
                 ),
@@ -265,17 +265,17 @@ class _SessionsScreenState extends State<SessionsScreen> {
             const SizedBox(height: 8),
             Text(
               '${s.academicYear} • Học kỳ ${s.semesterNumber}',
-              style: const TextStyle(color: Color(0xFF657386), fontSize: 13),
+              style: const TextStyle(color: Color(0xFF424242), fontSize: 13),
             ),
             const SizedBox(height: 5),
             Text(
               '${fmtDate(s.start)} → ${fmtDate(s.end)}',
-              style: const TextStyle(color: Color(0xFF657386), fontSize: 13),
+              style: const TextStyle(color: Color(0xFF424242), fontSize: 13),
             ),
             const SizedBox(height: 5),
             Text(
               'Tối đa ${s.maxCredits} tín chỉ • ID ${s.id}',
-              style: const TextStyle(color: Color(0xFF77818D), fontSize: 12),
+              style: const TextStyle(color: Color(0xFF696969), fontSize: 12),
             ),
             if (widget.canManage) ...[
               const Divider(height: 22),
@@ -317,11 +317,11 @@ class _SessionsScreenState extends State<SessionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6F8),
+      backgroundColor: const Color(0xFFF6F6F6),
       appBar: widget.embedded ? null : AppBar(title: const Text('Học kỳ')),
       floatingActionButton: widget.canManage
           ? FloatingActionButton.extended(
-              backgroundColor: const Color(0xFF315F91),
+              backgroundColor: const Color(0xFF343434),
               foregroundColor: Colors.white,
               onPressed: _create,
               icon: const Icon(Icons.add),

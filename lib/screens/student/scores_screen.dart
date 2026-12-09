@@ -63,12 +63,12 @@ class _ScoresScreenState extends State<ScoresScreen> {
   String? _selectedYear;
   int? _selectedSessionId;
 
-  static const Color primary = Color(0xFF496B8D);
-  static const Color background = Color(0xFFF5F7F9);
-  static const Color border = Color(0xFFDCE3E9);
-  static const Color textColor = Color(0xFF293746);
-  static const Color subText = Color(0xFF7B8794);
-  static const Color headerColor = Color(0xFFE8EFF5);
+  static const Color primary = Color(0xFF3B3B3B);
+  static const Color background = Color(0xFFF7F7F7);
+  static const Color border = Color(0xFFE2E2E2);
+  static const Color textColor = Color(0xFF1F1F1F);
+  static const Color subText = Color(0xFF696969);
+  static const Color headerColor = Color(0xFFEEEEEE);
 
   @override
   void initState() {
@@ -382,7 +382,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF0F5),
+        color: const Color(0xFFEFEFEF),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: border),
       ),
@@ -561,7 +561,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
             dataRowMinHeight: 54,
             dataRowMaxHeight: 62,
             dividerThickness: 0,
-            headingRowColor: const WidgetStatePropertyAll(Color(0xFFDCE7F0)),
+            headingRowColor: const WidgetStatePropertyAll(Color(0xFFE5E5E5)),
             columns: [
               _excelColumn('STT', 48),
               _excelColumn('Mã ĐK', 70),
@@ -583,7 +583,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
                 final rowColor = index.isEven
                     ? Colors.white
-                    : const Color(0xFFF7F9FB);
+                    : const Color(0xFFF9F9F9);
 
                 return DataRow(
                   color: WidgetStatePropertyAll(rowColor),
@@ -642,7 +642,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
               // Hàng tổng kết cuối bảng.
               DataRow(
-                color: const WidgetStatePropertyAll(Color(0xFFEAF0F5)),
+                color: const WidgetStatePropertyAll(Color(0xFFEFEFEF)),
                 cells: [
                   _excelCell('', 48),
                   _excelCell('', 70),
@@ -752,7 +752,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
         border: Border(
           right: const BorderSide(color: border, width: 0.7),
           bottom: BorderSide(
-            color: isHeader ? const Color(0xFFCBD7E1) : border,
+            color: isHeader ? const Color(0xFFD5D5D5) : border,
             width: 0.7,
           ),
         ),
@@ -765,7 +765,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
   Widget _status(StudentScoreViewModel? score) {
     if (score == null) {
-      return _statusChip('Chưa có điểm', const Color(0xFFF0F2F4), subText);
+      return _statusChip('Chưa có điểm', const Color(0xFFF2F2F2), subText);
     }
 
     if (score.isFinalized) {
@@ -862,7 +862,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F3F6),
+        color: const Color(0xFFF3F3F3),
         borderRadius: BorderRadius.circular(9),
       ),
       child: const Column(
@@ -908,7 +908,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
   InputDecoration _inputDecoration() {
     return InputDecoration(
       filled: true,
-      fillColor: const Color(0xFFF8FAFB),
+      fillColor: const Color(0xFFFAFAFA),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(9),

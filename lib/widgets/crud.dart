@@ -136,11 +136,11 @@ class _CrudListScreenState<T> extends State<CrudListScreen<T>> {
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: Color(0xFFE7EAEE)),
+                    borderSide: const BorderSide(color: Color(0xFFEAEAEA)),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: Color(0xFFE7EAEE)),
+                    borderSide: const BorderSide(color: Color(0xFFEAEAEA)),
                   ),
                 ),
                 onChanged: (v) {

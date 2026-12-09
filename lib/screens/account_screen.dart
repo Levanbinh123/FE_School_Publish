@@ -30,7 +30,9 @@ class AccountScreen extends StatelessWidget {
                   radius: 30,
                   backgroundColor: cs.primaryContainer,
                   child: Text(
-                    session.displayName.characters.first.toUpperCase(),
+                    session.displayName.trim().isEmpty
+                        ? '?'
+                        : session.displayName.characters.first.toUpperCase(),
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,

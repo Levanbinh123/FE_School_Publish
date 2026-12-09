@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 
 import 'config.dart';
 
@@ -146,7 +146,7 @@ class ApiClient {
       request.fields.addAll(fields);
 
       if (fileField != null) {
-        if (fileBytes != null && fileBytes.isNotEmpty) {
+        if (fileBytes != null) {
           // Flutter Web: upload bằng bytes.
           request.files.add(
             http.MultipartFile.fromBytes(
@@ -155,7 +155,7 @@ class ApiClient {
               filename: fileName ?? 'attachment',
             ),
           );
-        } else if (filePath != null && filePath.isNotEmpty) {
+        } else if (!kIsWeb && filePath != null && filePath.isNotEmpty) {
           // Windows / Android: upload bằng đường dẫn.
           request.files.add(
             await http.MultipartFile.fromPath(
@@ -178,17 +178,13 @@ class ApiClient {
   // ============================================================
 
   Future<dynamic> _send(Future<http.Response> Function() call) async {
+    final requestToken = token;
     try {
       final response = await call().timeout(AppConfig.timeout);
 
-      return _handle(response);
+      return _handle(response, requestToken);
     } on ApiException {
       rethrow;
-    } on SocketException {
-      throw ApiException(
-        'Không kết nối được máy chủ ($baseUrl). '
-        'Kiểm tra địa chỉ backend Render.',
-      );
     } on TimeoutException {
       throw ApiException('Máy chủ phản hồi quá lâu. Vui lòng thử lại.');
     } on http.ClientException catch (e) {
@@ -202,8 +198,8 @@ class ApiClient {
   // HANDLE RESPONSE
   // ============================================================
 
-  dynamic _handle(http.Response response) {
-    final body = utf8.decode(response.bodyBytes);
+  dynamic _handle(http.Response response, String? requestToken) {
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true);
 
     dynamic data;
 
@@ -217,12 +213,20 @@ class ApiClient {
 
     // Thành công
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (data == null && body.trim().isNotEmpty) {
+        if (body.trimLeft().startsWith('<')) {
+          throw ApiException('Máy chủ trả về HTML thay vì dữ liệu API.');
+        }
+        return body;
+      }
       return data;
     }
 
     // Unauthorized
     if (response.statusCode == 401) {
-      onUnauthorized?.call();
+      if (requestToken != null && requestToken == token) {
+        onUnauthorized?.call();
+      }
 
       throw ApiException(
         _extractMessage(data) ??

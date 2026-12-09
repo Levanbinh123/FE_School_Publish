@@ -98,7 +98,7 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                     StatItem('Đang giữ', fmtMoney(r.heldAmount), Icons.lock_clock,
                         color: Colors.orange.shade800),
                     StatItem('Đã chuyển', fmtMoney(r.transferredAmount), Icons.send,
-                        color: Colors.blue.shade700),
+                        color: Colors.grey.shade800),
                     if (_sessionId == null) ...[
                       StatItem('Chờ chuyển', fmtMoney(r.transferPendingAmount), Icons.schedule_send),
                       StatItem('Chờ hoàn tiền', fmtMoney(r.refundPendingAmount), Icons.undo),

@@ -239,7 +239,7 @@ class _FormSheetState extends State<_FormSheet> {
         if (field.kind == FieldKind.decimal) {
           final number = double.tryParse(value.replaceAll(',', '.'));
 
-          if (number == null) return 'Phải là số';
+          if (number == null || !number.isFinite) return 'Phải là số hữu hạn';
           if (field.min != null && number < field.min!) {
             return 'Giá trị tối thiểu ${field.min}';
           }

@@ -7,8 +7,8 @@ import '../../core/school_api.dart';
 // ======================================================
 // BẢNG MÀU NHẸ NHÀNG
 // ======================================================
-const Color _primary = Color(0xFF527489);
-const Color _primaryLight = Color(0xFFD2E0E8);
+const Color _primary = Color(0xFF404040);
+const Color _primaryLight = Color(0xFFDEDEDE);
 
 const Color _success = Color(0xFF52765F);
 const Color _successLight = Color(0xFFD4E3D8);
@@ -18,12 +18,12 @@ const Color _dangerLight = Color(0xFFEBD5D5);
 
 const Color _warning = Color(0xFF80663D);
 
-const Color _background = Color(0xFFEFF2F4);
+const Color _background = Color(0xFFF2F2F2);
 const Color _surface = Colors.white;
 
-const Color _text = Color(0xFF1C2931);
-const Color _muted = Color(0xFF596B75);
-const Color _border = Color(0xFFCDD8DE);
+const Color _text = Color(0xFF181818);
+const Color _muted = Color(0xFF3C3C3C);
+const Color _border = Color(0xFFD6D6D6);
 // ======================================================
 // MÀN HÌNH ĐĂNG KÝ HỌC PHẦN
 // ======================================================
@@ -238,7 +238,7 @@ class _SessionHeader extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: _successLight,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
@@ -929,7 +929,7 @@ class _ListHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
             color: _primaryLight,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             '$count lớp',

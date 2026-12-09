@@ -94,7 +94,7 @@ class ClassSessionsScreen extends StatelessWidget {
 
   Color _color(int st) => switch (st) {
     3 || 4 => Colors.green.shade700,
-    5 => Colors.blueGrey,
+    5 => Colors.grey,
     6 => Colors.red.shade700,
     8 => Colors.deepOrange,
     9 => Colors.teal,

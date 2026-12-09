@@ -10,7 +10,10 @@ String fmtDateTime(DateTime d) => _dtFmt.format(d);
 String fmtMoney(num v) => '${_money.format(v)} ₫';
 
 void showSnack(BuildContext context, String msg, {bool error = false}) {
-  ScaffoldMessenger.of(context)
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
@@ -30,16 +33,16 @@ Future<bool> confirmDialog(
 }) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (_) => AlertDialog(
+    builder: (dialogContext) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('Huỷ'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(okText),
         ),
       ],
@@ -137,13 +140,12 @@ class AsyncBodyState<T> extends State<AsyncBody<T>> {
   @override
   void initState() {
     super.initState();
-    _future = widget.load();
+    _future = Future<T>.sync(widget.load);
   }
 
   Future<void> reload() async {
-    final future = widget.load();
-
     if (!mounted) return;
+    final future = Future<T>.sync(widget.load);
 
     setState(() {
       _future = future;

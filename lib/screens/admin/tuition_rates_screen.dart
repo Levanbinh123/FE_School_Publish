@@ -30,10 +30,10 @@ class TuitionRatesScreen extends StatefulWidget {
 }
 
 class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
-  static const Color _primary = Color(0xFF2563EB);
-  static const Color _background = Color(0xFFF5F7FB);
-  static const Color _textDark = Color(0xFF172033);
-  static const Color _textGrey = Color(0xFF718096);
+  static const Color _primary = Color(0xFF383838);
+  static const Color _background = Color(0xFFF7F7F7);
+  static const Color _textDark = Color(0xFF181818);
+  static const Color _textGrey = Color(0xFF696969);
 
   int _tick = 0;
   String _query = '';
@@ -87,7 +87,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
     final result = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Text(title),
         content: TextField(
           controller: ctrl,
@@ -167,7 +167,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
           ),
           title: const Row(
             children: [
@@ -352,11 +352,11 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF2563EB), Color(0xFF4F7DF3)],
+          colors: [Color(0xFF383838), Color(0xFF484848)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,7 +499,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: const Color(0xFFE9EEF5)),
+        border: Border.all(color: const Color(0xFFEDEDED)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.025),
@@ -518,7 +518,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
                   width: 46,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF1FF),
+                    color: const Color(0xFFF1F1F1),
                     borderRadius: BorderRadius.circular(13),
                   ),
                   child: const Icon(
@@ -557,7 +557,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE9F8EF),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
                     'Đã thiết lập',
@@ -575,7 +575,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF5F8FF),
+                color: const Color(0xFFF8F8F8),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Row(
@@ -625,7 +625,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
                     label: const Text('Chỉnh sửa'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _primary,
-                      side: const BorderSide(color: Color(0xFFD8E4FF)),
+                      side: const BorderSide(color: Color(0xFFE3E3E3)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -672,7 +672,7 @@ class _TuitionRatesScreenState extends State<TuitionRatesScreen> {
       ),
       child: const Column(
         children: [
-          Icon(Icons.search_off_outlined, size: 45, color: Color(0xFF9AA7B8)),
+          Icon(Icons.search_off_outlined, size: 45, color: Color(0xFFA5A5A5)),
           SizedBox(height: 12),
           Text(
             'Không tìm thấy đơn giá',

@@ -75,9 +75,7 @@ class _StudentHomeState extends State<StudentHome> {
   }
 
   Widget _buildSidebar({required bool expanded, required ColorScheme colors}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeInOut,
+    return Container(
       width: expanded ? 250 : 76,
       color: colors.surface,
       child: Column(
@@ -276,7 +274,7 @@ class _StudentHomeState extends State<StudentHome> {
             elevation: 0,
             scrolledUnderElevation: 1,
             backgroundColor: colors.surface,
-            leading: IconButton(
+            leading: !isWebLayout && !_showingClassLearning ? null : IconButton(
               tooltip: _showingClassLearning
                   ? 'Quay lại lịch học'
                   : isWebLayout
@@ -290,8 +288,6 @@ class _StudentHomeState extends State<StudentHome> {
                   setState(() {
                     _sidebarExpanded = !_sidebarExpanded;
                   });
-                } else {
-                  Scaffold.of(context).openDrawer();
                 }
               },
             ),

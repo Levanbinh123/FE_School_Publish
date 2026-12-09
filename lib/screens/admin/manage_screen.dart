@@ -24,7 +24,7 @@ class ManageScreen extends StatelessWidget {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF315F91),
+            color: Color(0xFF343434),
           ),
         ),
       );
@@ -37,7 +37,7 @@ class ManageScreen extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 9),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFFE7EAEE)),
+          side: const BorderSide(color: Color(0xFFEAEAEA)),
         ),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(
@@ -45,22 +45,22 @@ class ManageScreen extends StatelessWidget {
             vertical: 5,
           ),
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFEAF0F6),
-            child: Icon(icon, color: const Color(0xFF315F91)),
+            backgroundColor: const Color(0xFFEFEFEF),
+            child: Icon(icon, color: const Color(0xFF343434)),
           ),
           title: Text(
             title,
             style: const TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 14,
-              color: Color(0xFF263445),
+              color: Color(0xFF1D1D1D),
             ),
           ),
           subtitle: Text(
             sub,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF77818D)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF696969)),
           ),
-          trailing: const Icon(Icons.chevron_right, color: Color(0xFF77818D)),
+          trailing: const Icon(Icons.chevron_right, color: Color(0xFF696969)),
           onTap: () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => page));
           },
@@ -69,7 +69,7 @@ class ManageScreen extends StatelessWidget {
     }
 
     return Container(
-      color: const Color(0xFFF5F6F8),
+      color: const Color(0xFFF6F6F6),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
         children: [
@@ -141,12 +141,12 @@ class ManageScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 9),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFE7EAEE)),
+                side: const BorderSide(color: Color(0xFFEAEAEA)),
               ),
               child: ListTile(
                 leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFEAF0F6),
-                  child: Icon(Icons.badge_outlined, color: Color(0xFF315F91)),
+                  backgroundColor: Color(0xFFEFEFEF),
+                  child: Icon(Icons.badge_outlined, color: Color(0xFF343434)),
                 ),
                 title: const Text('Tài khoản kế toán'),
                 subtitle: const Text('Tạo tài khoản đăng nhập cho kế toán'),

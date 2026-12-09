@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 
 import '../state/auth_provider.dart';
@@ -25,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (context.read<AuthProvider>().loading) return;
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     await context.read<AuthProvider>().login(_email.text, _password.text);
@@ -71,8 +73,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
-    if (ok == true) {
-      await auth.setBaseUrl(ctrl.text);
+    final url = ctrl.text;
+    ctrl.dispose();
+    if (ok == true && mounted) {
+      await auth.setBaseUrl(url);
       if (mounted) showSnack(context, 'Đã lưu: ${auth.baseUrl}');
     }
   }
@@ -89,23 +93,27 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Form(
                 key: _formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.school, size: 72, color: cs.primary),
+                    Icon(Icons.school_outlined, size: 44, color: cs.primary),
                     const SizedBox(height: 12),
                     Text(
-                      'SchoolProject',
+                      'School Management',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Đăng nhập Sinh viên / Giáo viên',
+                      'Cổng quản lý trường học',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Theme.of(context).hintColor),
                     ),
@@ -116,7 +124,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
                         labelText: 'Email',
-                        prefixIcon: Icon(Icons.email),
+                        prefixIcon: Icon(Icons.email_outlined),
                       ),
                       validator: (v) {
                         final t = v?.trim() ?? '';
@@ -132,7 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       autofillHints: const [AutofillHints.password],
                       decoration: InputDecoration(
                         labelText: 'Mật khẩu',
-                        prefixIcon: const Icon(Icons.lock),
+                        prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscure ? Icons.visibility : Icons.visibility_off,
@@ -174,8 +182,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           : const Text('Đăng nhập'),
                     ),
                     const SizedBox(height: 12),
-                    TextButton.icon(
-                      onPressed: _editServer,
+                    if (!kReleaseMode) TextButton.icon(
+                      onPressed: auth.loading ? null : _editServer,
                       icon: const Icon(Icons.dns, size: 18),
                       label: Text(
                         'Máy chủ: ${auth.baseUrl}',
@@ -183,6 +191,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ],
+                ),
+              ),
                 ),
               ),
             ),

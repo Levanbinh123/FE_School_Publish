@@ -14,8 +14,8 @@ class TrainingManagementScreen extends StatelessWidget {
     required this.isAdmin,
   });
 
-  static const Color _primary = Color(0xFF315F91);
-  static const Color _background = Color(0xFFF5F6F8);
+  static const Color _primary = Color(0xFF343434);
+  static const Color _background = Color(0xFFF6F6F6);
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +59,7 @@ class TrainingManagementScreen extends StatelessWidget {
               Text(
                 'Quản lý đào tạo',
                 style: TextStyle(
-                  color: Color(0xFF263445),
+                  color: Color(0xFF1D1D1D),
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -68,7 +68,7 @@ class TrainingManagementScreen extends StatelessWidget {
               Text(
                 'Năm học, học kỳ và học phí',
                 style: TextStyle(
-                  color: Color(0xFF77818D),
+                  color: Color(0xFF696969),
                   fontSize: 11,
                   fontWeight: FontWeight.normal,
                 ),
@@ -79,7 +79,7 @@ class TrainingManagementScreen extends StatelessWidget {
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             labelColor: _primary,
-            unselectedLabelColor: const Color(0xFF77818D),
+            unselectedLabelColor: const Color(0xFF696969),
             indicatorColor: _primary,
             indicatorWeight: 3,
             labelStyle: const TextStyle(

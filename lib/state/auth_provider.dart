@@ -19,15 +19,18 @@ class AuthProvider extends ChangeNotifier {
   UserSession? session;
   bool initializing = true;
   bool loading = false;
+  bool _clearing = false;
   String? error;
 
   String get baseUrl => ApiClient.instance.baseUrl;
 
   /// Khôi phục phiên đăng nhập đã lưu (nếu có).
   Future<void> init() async {
+    try {
     final prefs = await SharedPreferences.getInstance();
     ApiClient.instance.baseUrl =
-        prefs.getString(_kBaseUrl) ?? AppConfig.defaultBaseUrl;
+        kReleaseMode ? AppConfig.defaultBaseUrl :
+        (prefs.getString(_kBaseUrl) ?? AppConfig.defaultBaseUrl);
     ApiClient.instance.onUnauthorized = _handleExpired;
 
     final token = prefs.getString(_kToken);
@@ -39,13 +42,24 @@ class AuthProvider extends ChangeNotifier {
         fullName: prefs.getString(_kName),
         roles: prefs.getStringList(_kRoles) ?? [],
       );
-      ApiClient.instance.token = token;
+      if (session!.isStudent || session!.isTeacher || session!.isStaff) {
+        ApiClient.instance.token = token;
+      } else {
+        session = null;
+        ApiClient.instance.clearToken();
+      }
     }
-    initializing = false;
-    notifyListeners();
+    } catch (_) {
+      session = null;
+      ApiClient.instance.clearToken();
+    } finally {
+      initializing = false;
+      notifyListeners();
+    }
   }
 
   Future<void> setBaseUrl(String url) async {
+    if (kReleaseMode || loading || session != null) return;
     var u = url.trim();
     if (u.isEmpty) return;
     if (!u.startsWith('http')) u = 'http://$u';
@@ -57,6 +71,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> login(String email, String password) async {
+    if (loading || _clearing || session != null) return false;
     loading = true;
     error = null;
     notifyListeners();
@@ -69,15 +84,22 @@ class AuthProvider extends ChangeNotifier {
       }
       session = s;
       ApiClient.instance.token = s.token;
+      try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kToken, s.token);
       await prefs.setString(_kUserId, s.userId);
       await prefs.setString(_kEmail, s.email);
       await prefs.setString(_kName, s.fullName ?? '');
       await prefs.setStringList(_kRoles, s.roles);
+      } catch (_) {
+        // Phiên hiện tại vẫn dùng được nếu trình duyệt chặn lưu trữ.
+      }
       return true;
     } on ApiException catch (e) {
       error = e.statusCode == 401 ? 'Email hoặc mật khẩu không đúng.' : e.message;
+      return false;
+    } catch (_) {
+      error = 'Không thể đăng nhập. Vui lòng thử lại.';
       return false;
     } finally {
       loading = false;
@@ -86,23 +108,33 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await SchoolApi.instance.logout();
+    if (_clearing || session == null) return;
+    final request = SchoolApi.instance.logout();
     await _clear();
+    await request;
   }
 
   void _handleExpired() {
-    if (session == null) return; // đang ở màn đăng nhập
+    if (session == null || _clearing) return;
     _clear();
   }
 
   Future<void> _clear() async {
+    if (_clearing) return;
+    _clearing = true;
     session = null;
-    ApiClient.instance.token = null;
-    final prefs = await SharedPreferences.getInstance();
-    for (final k in [_kToken, _kUserId, _kEmail, _kName, _kRoles]) {
-      await prefs.remove(k);
+    ApiClient.instance.clearToken();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in [_kToken, _kUserId, _kEmail, _kName, _kRoles]) {
+        await prefs.remove(k);
+      }
+    } catch (_) {
+      // Không giữ phiên trong bộ nhớ nếu storage không khả dụng.
+    } finally {
+      _clearing = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   /// Kiểm tra hạn của JWT (claim "exp") để khỏi dùng token đã hết hạn.
@@ -112,7 +144,7 @@ class AuthProvider extends ChangeNotifier {
       if (parts.length != 3) return true;
       final json = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
       final exp = RegExp(r'"exp"\s*:\s*(\d+)').firstMatch(json)?.group(1);
-      if (exp == null) return false;
+      if (exp == null) return true;
       return DateTime.fromMillisecondsSinceEpoch(int.parse(exp) * 1000)
           .isBefore(DateTime.now());
     } catch (_) {

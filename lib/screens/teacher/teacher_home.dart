@@ -93,9 +93,7 @@ class _TeacherHomeState extends State<TeacherHome> {
   // ============================================================
 
   Widget _buildSidebar({required bool expanded, required ColorScheme colors}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeInOut,
+    return Container(
       width: expanded ? 250 : 76,
       color: colors.surface,
       child: Column(

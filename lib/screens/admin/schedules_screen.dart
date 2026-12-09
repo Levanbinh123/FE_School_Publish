@@ -507,7 +507,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6F8),
+      backgroundColor: const Color(0xFFF6F6F6),
       appBar: widget.embedded
           ? null
           : AppBar(title: const Text('Thời khoá biểu')),
@@ -1072,12 +1072,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   Color _cardColor(int index) {
     const colors = [
-      Color(0xFFE8F1FF),
+      Color(0xFFF0F0F0),
       Color(0xFFE7F6EF),
       Color(0xFFFFF1DF),
-      Color(0xFFF0EAFE),
+      Color(0xFFEDEDED),
       Color(0xFFFFEAF0),
-      Color(0xFFE5F5F7),
+      Color(0xFFF2F2F2),
       Color(0xFFF2F2E5),
     ];
 
@@ -1086,12 +1086,12 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   Color _accentColor(int index) {
     const colors = [
-      Color(0xFF3675C9),
+      Color(0xFF404040),
       Color(0xFF29966B),
       Color(0xFFD18A28),
-      Color(0xFF8061C7),
+      Color(0xFF404040),
       Color(0xFFD45E83),
-      Color(0xFF2697A5),
+      Color(0xFF696969),
       Color(0xFF828B38),
     ];
 

@@ -228,12 +228,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Color _cardColor(BuildContext context, int index) {
     final colors = [
-      const Color(0xFFE8F1FF),
+      const Color(0xFFF0F0F0),
       const Color(0xFFE7F6EF),
       const Color(0xFFFFF1DF),
-      const Color(0xFFF0EAFE),
+      const Color(0xFFEDEDED),
       const Color(0xFFFFEAF0),
-      const Color(0xFFE5F5F7),
+      const Color(0xFFF2F2F2),
       const Color(0xFFF2F2E5),
     ];
 
@@ -242,12 +242,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Color _accentColor(int index) {
     const colors = [
-      Color(0xFF3675C9),
+      Color(0xFF404040),
       Color(0xFF29966B),
       Color(0xFFD18A28),
-      Color(0xFF8061C7),
+      Color(0xFF404040),
       Color(0xFFD45E83),
-      Color(0xFF2697A5),
+      Color(0xFF696969),
       Color(0xFF828B38),
     ];
 

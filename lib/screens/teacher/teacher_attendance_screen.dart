@@ -393,7 +393,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                   title: 'Tổng sinh viên',
                   value: '$total',
                   icon: Icons.people_outline,
-                  color: Colors.blue,
+                  color: Colors.black87,
                 ),
               ),
               SizedBox(

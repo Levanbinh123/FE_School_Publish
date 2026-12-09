@@ -11,10 +11,10 @@ class AcademicYearsScreen extends StatelessWidget {
   final bool embedded;
   const AcademicYearsScreen({super.key, this.embedded = false});
 
-  static const Color _primary = Color(0xFF315F91);
-  static const Color _background = Color(0xFFF5F6F8);
-  static const Color _text = Color(0xFF263445);
-  static const Color _subText = Color(0xFF77818D);
+  static const Color _primary = Color(0xFF343434);
+  static const Color _background = Color(0xFFF6F6F6);
+  static const Color _text = Color(0xFF1D1D1D);
+  static const Color _subText = Color(0xFF696969);
 
   String? _validate(Map<String, dynamic> v) {
     final s = v['start'] as DateTime;
@@ -125,9 +125,9 @@ class AcademicYearsScreen extends StatelessWidget {
       case 1:
         return const Color(0xFF39805A);
       case 2:
-        return const Color(0xFF496B8C);
+        return const Color(0xFF3B3B3B);
       case 3:
-        return const Color(0xFF737B85);
+        return const Color(0xFF474747);
       default:
         return const Color(0xFFAE7833);
     }
@@ -151,7 +151,7 @@ class AcademicYearsScreen extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE7EAEE)),
+            side: const BorderSide(color: Color(0xFFEAEAEA)),
           ),
         ),
       ),

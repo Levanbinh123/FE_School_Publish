@@ -32,7 +32,8 @@ class StatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       const gap = 8.0;
-      final w = (c.maxWidth - gap) / 2;
+      final columns = c.maxWidth >= 1000 ? 4 : c.maxWidth >= 680 ? 3 : c.maxWidth >= 360 ? 2 : 1;
+      final w = (c.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
         spacing: gap,
         runSpacing: gap,

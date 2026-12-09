@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'assignments_screen.dart';
 import 'attendance_screen.dart';
 
-const Color _tabPrimary = Color(0xFF8FA8B8);
-const Color _tabMuted = Color(0xFF9299A1);
-const Color _tabBackground = Color(0xFFFAFBFC);
+const Color _tabPrimary = Color(0xFF696969);
+const Color _tabMuted = Color(0xFF696969);
+const Color _tabBackground = Color(0xFFFBFBFB);
 
 class ClassLearningScreen extends StatelessWidget {
   final int classSessionId;
@@ -36,7 +36,7 @@ class ClassLearningScreen extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
-                dividerColor: const Color(0xFFEDF0F2),
+                dividerColor: const Color(0xFFF0F0F0),
                 tabs: const [
                   Tab(
                     icon: Icon(Icons.assignment_outlined, size: 19),

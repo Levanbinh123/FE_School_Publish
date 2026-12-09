@@ -345,7 +345,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xfff5f6fa),
+      backgroundColor: const Color(0xFFF6F6F6),
       appBar: AppBar(
         title: const Text(
           'Bảng điểm môn học',
@@ -388,12 +388,12 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xffeaf2ff),
+                color: const Color(0xFFF1F1F1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(
                 Icons.menu_book_rounded,
-                color: Color(0xff2563eb),
+                color: Color(0xFF383838),
               ),
             ),
             const SizedBox(width: 12),
@@ -414,7 +414,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                     'Mã lớp học phần: $_classSessionId',
                     style: const TextStyle(
                       fontSize: 12,
-                      color: Colors.blueGrey,
+                      color: Colors.grey,
                     ),
                   ),
                 ],
@@ -540,7 +540,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xffe8e8ed)),
+        side: const BorderSide(color: Color(0xFFE8E8E8)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -562,13 +562,13 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xffeaf2ff),
-                    borderRadius: BorderRadius.circular(20),
+                    color: const Color(0xFFF1F1F1),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     '${students.length} sinh viên',
                     style: const TextStyle(
-                      color: Color(0xff45689b),
+                      color: Color(0xFF3A3A3A),
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                     ),
@@ -596,7 +596,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                     columnSpacing: 22,
 
                     headingRowColor: WidgetStateProperty.all(
-                      const Color(0xffedf1f7),
+                      const Color(0xFFF1F1F1),
                     ),
 
                     columns: const [
@@ -775,7 +775,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: color.shade50,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         label,
