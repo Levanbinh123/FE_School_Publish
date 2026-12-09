@@ -38,7 +38,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
 
     try {
       final result = await SchoolApi.instance.getClassSessionStudents(
-        _classSessionId, finalize: finalize,
+        _classSessionId,
       );
 
       if (!mounted) return;
@@ -60,9 +60,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
     }
 
     if (_finalizedCount == _students.length) {
-      _showMessage(
-        'Toàn bộ sinh viên đã chốt điểm.',
-      );
+      _showMessage('Toàn bộ sinh viên đã chốt điểm.');
       return;
     }
 
@@ -71,7 +69,9 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text(finalize ? 'Xác nhận chốt điểm' : 'Tính điểm nháp'),
         content: Text(
-          finalize ? 'Chốt điểm các sinh viên chưa chốt? Sau khi chốt không thể sửa.' : 'Tính và lưu điểm nháp cho các sinh viên chưa chốt?',
+          finalize
+              ? 'Chốt điểm các sinh viên chưa chốt? Sau khi chốt không thể sửa.'
+              : 'Tính và lưu điểm nháp cho các sinh viên chưa chốt?',
         ),
         actions: [
           TextButton(
@@ -91,7 +91,8 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
 
     try {
       final result = await SchoolApi.instance.calculateClassScores(
-        _classSessionId, finalize: finalize,
+        _classSessionId,
+        finalize: finalize,
       );
 
       if (!mounted) return;
@@ -410,10 +411,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                   Text(
                     'Lớp: ${widget.classSession.className}  •  '
                     'Mã lớp học phần: $_classSessionId',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey,
-                    ),
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ],
               ),
@@ -452,7 +450,9 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: _loadingStudents || _calculating ? null : () => _calculateClassScores(finalize: false),
+              onPressed: _loadingStudents || _calculating
+                  ? null
+                  : () => _calculateClassScores(finalize: false),
               icon: const Icon(Icons.edit_note),
               label: const Text('Tính điểm nháp'),
             ),
