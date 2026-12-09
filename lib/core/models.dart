@@ -1,0 +1,1035 @@
+// Các model khớp với ViewModel của backend ASP.NET Core
+// (JSON mặc định camelCase, enum trả về dạng số, TimeSpan dạng "hh:mm:ss").
+
+DateTime _date(dynamic v) => v == null
+    ? DateTime.fromMillisecondsSinceEpoch(0)
+    : DateTime.parse(v.toString());
+DateTime? _dateOrNull(dynamic v) =>
+    v == null ? null : DateTime.tryParse(v.toString());
+double _d(dynamic v) => v == null ? 0 : (v as num).toDouble();
+int _i(dynamic v) => v == null ? 0 : (v as num).toInt();
+
+// ===================== AUTH =====================
+class UserSession {
+  final String token;
+  final String userId;
+  final String email;
+  final String? fullName;
+  final List<String> roles;
+
+  UserSession({
+    required this.token,
+    required this.userId,
+    required this.email,
+    required this.fullName,
+    required this.roles,
+  });
+
+  factory UserSession.fromJson(Map<String, dynamic> j) => UserSession(
+    token: j['token'] as String,
+    userId: (j['userId'] ?? '') as String,
+    email: (j['email'] ?? '') as String,
+    fullName: j['fullName'] as String?,
+    roles: (j['roles'] as List? ?? []).map((e) => e.toString()).toList(),
+  );
+
+  bool get isStudent => roles.contains('Student');
+  bool get isTeacher => roles.contains('Teacher');
+  bool get isAdmin => roles.contains('Admin');
+  bool get isAccountant => roles.contains('Accountant');
+
+  /// Admin hoặc Kế toán dùng chung một giao diện (Kế toán bị ẩn các mục chỉ dành cho Admin).
+  bool get isStaff => isAdmin || isAccountant;
+  String get displayName =>
+      (fullName != null && fullName!.trim().isNotEmpty) ? fullName! : email;
+}
+
+// ===================== LỊCH HỌC =====================
+
+class ScheduleItem {
+  final int id;
+  final int classSessionId;
+  final int? subjectId;
+  final String subjectName;
+  final int classId;
+  final String className;
+  final String teacherName;
+  final int day;
+  final String startTime;
+  final String endTime;
+  final DateTime startDate;
+  final DateTime endDate;
+
+  ScheduleItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      classSessionId = _i(j['classSessionId']),
+      subjectId = j['subjectId'] == null ? null : _i(j['subjectId']),
+      subjectName = (j['subjectName'] ?? 'Môn học').toString(),
+      classId = _i(j['classId']),
+      className = (j['className'] ?? '').toString(),
+      teacherName = (j['teacherName'] ?? '').toString(),
+      day = _i(j['day']),
+      startTime = _hm(j['startTime']),
+      endTime = _hm(j['endTime']),
+      startDate = _date(j['startDate']),
+      endDate = _date(j['endDate']);
+
+  static String _hm(dynamic value) {
+    final s = (value ?? '').toString();
+    return s.length >= 5 ? s.substring(0, 5) : s;
+  }
+
+  static const dayNames = [
+    'Chủ nhật',
+    'Thứ 2',
+    'Thứ 3',
+    'Thứ 4',
+    'Thứ 5',
+    'Thứ 6',
+    'Thứ 7',
+  ];
+
+  String get dayName => dayNames[day % 7];
+  bool get hasValidDateRange {
+    return startDate.millisecondsSinceEpoch > 0 &&
+        endDate.millisecondsSinceEpoch > 0 &&
+        !endDate.isBefore(startDate);
+  }
+}
+
+// ===================== ĐIỂM =====================
+
+class StudentScoreViewModel {
+  final int id;
+  final int enrollId;
+  final int subjectId;
+  final int studentId;
+  final String studentName;
+  final int yearLevel;
+  final bool hasScore;
+  final double attendanceScore;
+  final double quizScore;
+  final double midtermScore;
+  final double finalScore;
+  final double totalScore;
+  final String letterGrade;
+  final double gpa;
+  final bool isFinalized;
+
+  const StudentScoreViewModel({
+    required this.id,
+    required this.enrollId,
+    required this.subjectId,
+    required this.studentId,
+    required this.studentName,
+    required this.yearLevel,
+    required this.hasScore,
+    required this.attendanceScore,
+    required this.quizScore,
+    required this.midtermScore,
+    required this.finalScore,
+    required this.totalScore,
+    required this.letterGrade,
+    required this.gpa,
+    required this.isFinalized,
+  });
+
+  factory StudentScoreViewModel.fromJson(Map<String, dynamic> json) {
+    return StudentScoreViewModel(
+      id: _i(json['id']),
+      enrollId: _i(json['enrollId']),
+      subjectId: _i(json['subjectId']),
+      studentId: _i(json['studentId']),
+      studentName: (json['studentName'] ?? '').toString(),
+      yearLevel: _i(json['yearLevel']),
+      hasScore: json['hasScore'] == true,
+      attendanceScore: _d(json['attendanceScore']),
+      quizScore: _d(json['quizScore']),
+      midtermScore: _d(json['midtermScore']),
+      finalScore: _d(json['finalScore']),
+      totalScore: _d(json['totalScore']),
+      letterGrade: (json['letterGrade'] ?? '').toString(),
+      gpa: _d(json['gpa'] ?? json['gpa']),
+      isFinalized: json['isFinalized'] == true,
+    );
+  }
+}
+
+// ===================== ĐIỂM DANH =====================
+class AttendanceItem {
+  final int id;
+  final int scheduleId;
+  final int enrollId;
+  final DateTime date;
+  final bool present;
+  final String? note;
+
+  AttendanceItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      scheduleId = _i(j['scheduleId']),
+      enrollId = _i(j['enrollId']),
+      date = _date(j['date']),
+      present = j['present'] == true,
+      note = j['note'] as String?;
+}
+
+// ===================== BÀI TẬP =====================
+
+class AssignmentItem {
+  final int id;
+  final String title;
+  final String description;
+  final DateTime dueDate;
+  final int classSessionId;
+  final int type;
+  final String? attachmentUrl;
+
+  // Trạng thái nộp bài của sinh viên hiện tại
+  final bool isSubmitted;
+  final DateTime? submittedAt;
+  final String? submissionFileUrl;
+  final double? score;
+
+  AssignmentItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      title = (j['title'] ?? '') as String,
+      description = (j['description'] ?? '') as String,
+      dueDate = _date(j['dueDate']),
+      classSessionId = _i(j['classSessionId']),
+      type = _i(j['type']),
+      attachmentUrl = j['attachmentUrl'] as String?,
+      isSubmitted = j['isSubmitted'] == true,
+      submittedAt = _dateOrNull(j['submittedAt']),
+      submissionFileUrl = j['submissionFileUrl'] as String?,
+      score = j['score'] == null ? null : _d(j['score']);
+
+  String get typeName => switch (type) {
+    2 => 'Thi giữa kỳ',
+    3 => 'Thi cuối kỳ',
+    _ => 'Bài tập',
+  };
+
+  bool get overdue => dueDate.isBefore(DateTime.now());
+
+  String get statusName {
+    if (isSubmitted) {
+      return score != null ? 'Đã chấm điểm' : 'Đã nộp';
+    }
+    if (overdue) return 'Quá hạn';
+    return 'Chưa nộp';
+  }
+}
+
+class SubmissionItem {
+  final int id;
+  final int assignmentId;
+  final int studentId;
+  final String fileUrl;
+  final DateTime submittedAt;
+  final double? score;
+
+  SubmissionItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id'] ?? j['submissionId']),
+      assignmentId = _i(j['assignmentId']),
+      studentId = _i(j['studentId']),
+      fileUrl = (j['fileUrl'] ?? '') as String,
+      submittedAt = _date(j['submittedAt']),
+      score = j['score'] == null ? null : _d(j['score']);
+}
+// ===================== CẤU HÌNH TÍNH ĐIỂM =====================
+
+class GradeConfiguration {
+  final int id;
+  final int classSessionId;
+  final double attendanceWeight;
+  final double quizWeight;
+  final double midtermWeight;
+  final double finalWeight;
+
+  GradeConfiguration({
+    required this.id,
+    required this.classSessionId,
+    required this.attendanceWeight,
+    required this.quizWeight,
+    required this.midtermWeight,
+    required this.finalWeight,
+  });
+
+  factory GradeConfiguration.fromJson(Map<String, dynamic> json) {
+    return GradeConfiguration(
+      id: _i(json['id']),
+      classSessionId: _i(json['classSessionId']),
+      attendanceWeight: _d(json['attendanceWeight']),
+      quizWeight: _d(json['quizWeight']),
+      midtermWeight: _d(json['midtermWeight']),
+      finalWeight: _d(json['finalWeight']),
+    );
+  }
+
+  double get totalWeight =>
+      attendanceWeight + quizWeight + midtermWeight + finalWeight;
+}
+
+class EligibleScoreEnroll {
+  final int enrollId;
+  final int studentId;
+  final int subjectId;
+  final int classSessionId;
+
+  const EligibleScoreEnroll({
+    required this.enrollId,
+    required this.studentId,
+    required this.subjectId,
+    required this.classSessionId,
+  });
+
+  factory EligibleScoreEnroll.fromJson(Map<String, dynamic> json) {
+    int parseInt(dynamic value) {
+      if (value is int) return value;
+      return int.tryParse(value?.toString() ?? '') ?? 0;
+    }
+
+    return EligibleScoreEnroll(
+      enrollId: parseInt(json['enrollId']),
+      studentId: parseInt(json['studentId']),
+      subjectId: parseInt(json['subjectId']),
+      classSessionId: parseInt(json['classSessionId']),
+    );
+  }
+}
+
+class AssignmentSummary {
+  final String title;
+  final int totalStudents;
+  final int submitted;
+  final int notSubmitted;
+  final int graded;
+  final int notGraded;
+
+  AssignmentSummary.fromJson(Map<String, dynamic> j)
+    : title = (j['title'] ?? '') as String,
+      totalStudents = _i(j['totalStudents']),
+      submitted = _i(j['submittedStudents']),
+      notSubmitted = _i(j['notSubmittedStudents']),
+      graded = _i(j['gradedSubmissions']),
+      notGraded = _i(j['notGradedSubmissions']);
+}
+
+// ===================== HỌC PHÍ =====================
+class FeeItem {
+  final int id;
+  final int studentId;
+  final String? studentName; // chỉ có ở API quản trị
+  final int subjectId;
+  final String subjectName;
+  final int sessionId;
+  final int credits;
+  final double pricePerCredit;
+  final double amount;
+  final DateTime dueDate;
+  final String status; // Unpaid | Paid | Pending ...
+  final String? paymentMethod;
+  final String? transactionId;
+  final DateTime? paidAt;
+
+  FeeItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      studentId = _i(j['studentId']),
+      studentName = j['studentName'] as String?,
+      subjectId = _i(j['subjectId']),
+      subjectName = (j['subjectName'] ?? 'Môn #${j['subjectId']}') as String,
+      sessionId = _i(j['sessionId']),
+      credits = _i(j['credits']),
+      pricePerCredit = _d(j['pricePerCredit']),
+      amount = _d(j['amount']),
+      dueDate = _date(j['dueDate']),
+      status = (j['status'] ?? '') as String,
+      paymentMethod = j['paymentMethod'] as String?,
+      transactionId = j['transactionId'] as String?,
+      paidAt = _dateOrNull(j['paidAt']);
+
+  bool get isPaid => status.toLowerCase() == 'paid';
+  bool get overdue => !isPaid && dueDate.isBefore(DateTime.now());
+
+  String get statusLabel => switch (status.toLowerCase()) {
+    'paid' => 'Đã thanh toán',
+    'unpaid' => 'Chưa thanh toán',
+    'pending' => 'Đang xử lý',
+    _ => status.isEmpty ? '—' : status,
+  };
+}
+
+// ===================== ĐĂNG KÝ HỌC PHẦN =====================
+class ClassSessionItem {
+  final int id;
+  final String className;
+  final String subjectName;
+  final int sessionId;
+  final String? teacherName;
+  final int maxStudents;
+  final int enrolledCount;
+  final int status;
+  final DateTime registrationStart;
+  final DateTime registrationEnd;
+  final DateTime startDate;
+  final DateTime endDate;
+
+  ClassSessionItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      className = (j['className'] ?? '') as String,
+      subjectName = (j['subjectName'] ?? '') as String,
+      sessionId = _i(j['sessionId']),
+      teacherName = j['homeroomTeacherName'] as String?,
+      maxStudents = _i(j['maxStudents']),
+      enrolledCount = _i(j['enrolledCount']),
+      status = _i(j['status']),
+      registrationStart = _date(j['registrationStart']),
+      registrationEnd = _date(j['registrationEnd']),
+      startDate = _date(j['startDate']),
+      endDate = _date(j['endDate']);
+
+  static const statusNames = [
+    'Dự kiến',
+    'Đang mở đăng ký',
+    'Đã đầy',
+    'Đã xác nhận',
+    'Đang diễn ra',
+    'Đã kết thúc',
+    'Đã huỷ',
+  ];
+  String get statusName =>
+      status >= 0 && status < statusNames.length ? statusNames[status] : '—';
+}
+
+class EnrollItem {
+  final int id;
+  final int subjectId;
+  final String subjectName;
+  final int sessionId;
+  final String? sessionName;
+  final int? classSessionId;
+  final String? className;
+  final int? classSessionStatus;
+  final int credits;
+
+  EnrollItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      subjectId = _i(j['subjectId']),
+      subjectName = (j['subjectName'] ?? '') as String,
+      sessionId = _i(j['sessionId']),
+      sessionName = j['sessionName'] as String?,
+      classSessionId = j['classSessionId'] == null
+          ? null
+          : _i(j['classSessionId']),
+      className = j['className'] as String?,
+      classSessionStatus = j['classSessionStatus'] == null
+          ? null
+          : _i(j['classSessionStatus']),
+      credits = _i(j['credits'] ?? j['subjectCredits']);
+
+  bool get canCancelRegistration =>
+      classSessionStatus == 1 || classSessionStatus == 2;
+}
+
+// ===================== GIÁO VIÊN =====================
+class TeacherClassSession {
+  final int id;
+  final String className;
+  final String subjectName;
+  final int sessionId;
+  final bool hasAttendance;
+  final int status;
+
+  TeacherClassSession.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      className = (j['className'] ?? '') as String,
+      subjectName = (j['subjectName'] ?? '') as String,
+      sessionId = _i(j['sessionId']),
+      hasAttendance = j['hasAttendance'] == true,
+      status = _i(j['status']);
+
+  String get label => '$subjectName – $className';
+
+  bool get isCancelled => status == 6;
+}
+
+class TeacherStudent {
+  final int id;
+  final String firstName;
+  final String lastName;
+
+  TeacherStudent.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id'] ?? j['studentId']),
+      firstName = (j['firstName'] ?? '') as String,
+      lastName = (j['lastName'] ?? '') as String;
+
+  String get fullName => '$firstName $lastName'.trim();
+}
+
+class AttendanceStudent {
+  final int enrollId;
+  final int studentId;
+  final String studentName;
+  bool present;
+  String note;
+
+  AttendanceStudent.fromJson(Map<String, dynamic> j)
+    : enrollId = _i(j['enrollId']),
+      studentId = _i(j['studentId']),
+      studentName = (j['studentName'] ?? '') as String,
+      present =
+          j['present'] != false, // chưa điểm danh (null) => mặc định có mặt
+      note = (j['note'] ?? '') as String;
+}
+
+// ===================== QUẢN TRỊ / KẾ TOÁN =====================
+class DashboardData {
+  final int totalStudents, studyingStudents, suspendedStudents, onLeaveStudents;
+  final int droppedOutStudents, graduatedStudents, totalTeachers;
+  final int totalClasses, plannedClasses, registrationClasses, confirmedClasses;
+  final int inProgressClasses, completedClasses, cancelledClasses;
+  final int totalSessions, activeSessions, completedSessions;
+  final int totalFees, paidFees, unpaidFees;
+  final double expectedAmount, paidAmount, heldAmount, transferredAmount;
+  final DateTime generatedAt;
+
+  DashboardData.fromJson(Map<String, dynamic> j)
+    : totalStudents = _i(j['totalStudents']),
+      studyingStudents = _i(j['studyingStudents']),
+      suspendedStudents = _i(j['suspendedStudents']),
+      onLeaveStudents = _i(j['onLeaveStudents']),
+      droppedOutStudents = _i(j['droppedOutStudents']),
+      graduatedStudents = _i(j['graduatedStudents']),
+      totalTeachers = _i(j['totalTeachers']),
+      totalClasses = _i(j['totalClasses']),
+      plannedClasses = _i(j['plannedClasses']),
+      registrationClasses = _i(j['registrationClasses']),
+      confirmedClasses = _i(j['confirmedClasses']),
+      inProgressClasses = _i(j['inProgressClasses']),
+      completedClasses = _i(j['completedClasses']),
+      cancelledClasses = _i(j['cancelledClasses']),
+      totalSessions = _i(j['totalSessions']),
+      activeSessions = _i(j['activeSessions']),
+      completedSessions = _i(j['completedSessions']),
+      totalFees = _i(j['totalFees']),
+      paidFees = _i(j['paidFees']),
+      unpaidFees = _i(j['unpaidFees']),
+      expectedAmount = _d(j['totalExpectedAmount']),
+      paidAmount = _d(j['totalPaidAmount']),
+      heldAmount = _d(j['totalHeldAmount']),
+      transferredAmount = _d(j['totalTransferredAmount']),
+      generatedAt = _date(j['generatedAt']);
+}
+
+/// Báo cáo học phí: dùng cho cả "tổng quan" và "theo học kỳ".
+class TuitionReport {
+  final String? sessionName;
+  final String? academicYear;
+  final int totalFees,
+      totalStudents,
+      paidFees,
+      unpaidFees,
+      pendingFees,
+      overdueFees;
+  final double totalAmount,
+      totalLateFee,
+      expectedAmount,
+      paidAmount,
+      unpaidAmount;
+  final double overdueAmount, heldAmount, transferredAmount;
+  final double transferPendingAmount, refundPendingAmount, refundedAmount;
+  final int sePayCount;
+  final double sePayAmount;
+
+  TuitionReport.fromJson(Map<String, dynamic> j)
+    : sessionName = j['sessionName'] as String?,
+      academicYear = j['academicYear'] as String?,
+      totalFees = _i(j['totalFees']),
+      totalStudents = _i(j['totalStudents']),
+      paidFees = _i(j['paidFees']),
+      unpaidFees = _i(j['unpaidFees']),
+      pendingFees = _i(j['pendingFees']),
+      overdueFees = _i(j['overdueFees']),
+      totalAmount = _d(j['totalAmount']),
+      totalLateFee = _d(j['totalLateFee']),
+      expectedAmount = _d(j['totalExpectedAmount']),
+      paidAmount = _d(j['totalPaidAmount']),
+      unpaidAmount = _d(j['totalUnpaidAmount']),
+      overdueAmount = _d(j['totalOverdueAmount']),
+      heldAmount = _d(j['totalHeldAmount']),
+      transferredAmount = _d(j['totalTransferredAmount']),
+      transferPendingAmount = _d(j['totalTransferPendingAmount']),
+      refundPendingAmount = _d(j['totalRefundPendingAmount']),
+      refundedAmount = _d(j['totalRefundedAmount']),
+      sePayCount = _i(j['sePayPaymentCount']),
+      sePayAmount = _d(j['sePayPaidAmount']);
+}
+
+class TuitionRate {
+  final int id;
+  final int sessionId;
+  final String? sessionName;
+  final double pricePerCredit;
+
+  TuitionRate.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      sessionId = _i(j['sessionId']),
+      sessionName = (j['session'] is Map)
+          ? (j['session']['name'] as String?)
+          : null,
+      pricePerCredit = _d(j['pricePerCredit']);
+}
+
+class SessionItem {
+  final int id;
+  final String name;
+  final DateTime start;
+  final DateTime end;
+  final int maxCredits;
+  final String academicYear;
+  final int semesterNumber;
+  final bool isFinalSemester;
+  final int status;
+
+  SessionItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      name = (j['name'] ?? '') as String,
+      start = _date(j['start']),
+      end = _date(j['end']),
+      maxCredits = _i(j['maxCredits']),
+      academicYear =
+          (j['academicYearDisplayName'] ?? j['academicYear'] ?? '') as String,
+      semesterNumber = _i(j['semesterNumber']),
+      isFinalSemester = j['isFinalSemester'] == true,
+      status = _i(j['status']);
+
+  String get statusName => switch (status) {
+    1 => 'Đang diễn ra',
+    2 => 'Đã kết thúc',
+    _ => 'Dự kiến',
+  };
+}
+
+class SubjectItem {
+  final int id;
+  final String name;
+  final int credits;
+
+  SubjectItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      name = (j['name'] ?? '') as String,
+      credits = _i(j['credits']);
+}
+
+class StudentRow {
+  final int id;
+  final String fullName;
+  final String? keyId;
+  final String? majorName;
+  final int yearLevel;
+  final DateTime dob;
+
+  StudentRow.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      fullName = ((j['fullName'] as String?)?.trim().isNotEmpty ?? false)
+          ? (j['fullName'] as String).trim()
+          : '${j['firstName'] ?? ''} ${j['lastName'] ?? ''}'.trim(),
+      keyId = j['keyId'] as String?,
+      majorName = j['majorName'] as String?,
+      yearLevel = _i(j['yearLevel']),
+      dob = _date(j['dob']);
+}
+
+class TeacherRow {
+  final int id;
+  final String fullName;
+  final String qualification;
+  final int yearsOfExperience;
+
+  TeacherRow.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      fullName = '${j['firstName'] ?? ''} ${j['lastName'] ?? ''}'.trim(),
+      qualification = (j['qualification'] ?? '') as String,
+      yearsOfExperience = _i(j['yearOfEx']);
+}
+
+class LeaveItem {
+  final int id;
+  final int studentId;
+  final String studentName;
+  final DateTime startDate;
+  final DateTime expectedReturnDate;
+  final DateTime? actualReturnDate;
+  final String reason;
+  final int status; // 1 Chờ duyệt, 2 Đã duyệt, 3 Từ chối, 4 Đã kết thúc
+  final String? adminNote;
+  final DateTime createdAt;
+
+  LeaveItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      studentId = _i(j['studentId']),
+      studentName = (j['studentName'] ?? '') as String,
+      startDate = _date(j['startDate']),
+      expectedReturnDate = _date(j['expectedReturnDate']),
+      actualReturnDate = _dateOrNull(j['actualReturnDate']),
+      reason = (j['reason'] ?? '') as String,
+      status = _i(j['status']),
+      adminNote = j['adminNote'] as String?,
+      createdAt = _date(j['createdAt']);
+
+  String get statusName => switch (status) {
+    1 => 'Chờ duyệt',
+    2 => 'Đã duyệt',
+    3 => 'Bị từ chối',
+    4 => 'Đã kết thúc',
+    _ => '—',
+  };
+}
+
+/// Kết quả phân trang của backend: {data, totalItems, pageNumber, pageSize}.
+class PagedList<T> {
+  final List<T> items;
+  final int totalItems;
+  final int pageNumber;
+  PagedList(this.items, this.totalItems, this.pageNumber);
+}
+
+// ===================== ADMIN: DANH MỤC & ĐÀO TẠO =====================
+
+class MajorItem {
+  final int id;
+  final String name;
+  final int requiredCredits;
+
+  MajorItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      name = (j['name'] ?? '') as String,
+      requiredCredits = _i(j['requiredCredits']);
+}
+
+class MajorSubjectItem {
+  final int majorId;
+  final String majorName;
+  final int subjectId;
+  final String subjectName;
+  final int yearLevel;
+
+  MajorSubjectItem.fromJson(Map<String, dynamic> j)
+    : majorId = _i(j['majorId']),
+      majorName = (j['majorName'] ?? '') as String,
+      subjectId = _i(j['subjectId']),
+      subjectName = (j['subjectName'] ?? '') as String,
+      yearLevel = _i(j['yearLevel']);
+}
+
+class ClassItem {
+  final int id;
+  final String name;
+  final int sessionCount;
+
+  ClassItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      name = (j['name'] ?? '') as String,
+      sessionCount = (j['classSessions'] is List)
+          ? (j['classSessions'] as List).length
+          : 0;
+}
+
+/// Lớp học phần (ClassSession) – góc nhìn Admin.
+class AdminClassSession {
+  final int id;
+  final int classId;
+  final String className;
+  final int subjectId;
+  final String subjectName;
+  final int sessionId;
+  final int? homeroomTeacherId;
+  final String homeroomTeacherName;
+  final bool hasAttendance;
+  final int totalSessions;
+  final int minStudents;
+  final int maxStudents;
+  final DateTime startDate;
+  final DateTime endDate;
+  final DateTime registrationStart;
+  final DateTime registrationEnd;
+  final int status;
+  final int enrolledCount;
+  final DateTime? paymentStartDate;
+  final DateTime? paymentEndDate;
+
+  AdminClassSession.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      classId = _i(j['classId']),
+      className = (j['className'] ?? '') as String,
+      subjectId = _i(j['subjectId']),
+      subjectName = (j['subjectName'] ?? '') as String,
+      sessionId = _i(j['sessionId']),
+      homeroomTeacherId = j['homeroomTeacherId'] == null
+          ? null
+          : _i(j['homeroomTeacherId']),
+      homeroomTeacherName = (j['homeroomTeacherName'] ?? '') as String,
+      hasAttendance = j['hasAttendance'] == true,
+      totalSessions = _i(j['totalSessions']),
+      minStudents = _i(j['minStudents']),
+      maxStudents = _i(j['maxStudents']),
+      startDate = _date(j['startDate']),
+      endDate = _date(j['endDate']),
+      registrationStart = _date(j['registrationStart']),
+      registrationEnd = _date(j['registrationEnd']),
+      status = _i(j['status']),
+      enrolledCount = _i(j['enrolledCount']),
+      paymentStartDate = _dateOrNull(j['paymentStartDate']),
+      paymentEndDate = _dateOrNull(j['paymentEndDate']);
+
+  static const statusNames = <int, String>{
+    0: 'Dự kiến',
+    1: 'Đang mở đăng ký',
+    2: 'Đã đầy',
+    3: 'Đã xác nhận',
+    4: 'Đang học',
+    5: 'Hoàn thành',
+    6: 'Đã huỷ',
+    7: 'Đã đóng đăng ký',
+    8: 'Chờ duyệt thanh toán',
+    9: 'Đang mở thanh toán',
+    10: 'Đã đóng thanh toán',
+  };
+  String get statusName => statusNames[status] ?? 'Không rõ ($status)';
+
+  /// Chỉ cho xác nhận / huỷ khi lớp chưa hoàn thành hoặc chưa bị huỷ.
+  bool get canConfirmOrCancel => status != 5 && status != 6;
+  bool get awaitingPaymentApproval => status == 8;
+}
+
+class PaymentSummary {
+  final int classSessionId;
+  final String className;
+  final String subjectName;
+  final int totalStudents;
+  final int paidCount;
+  final int unpaidCount;
+  final double collectedAmount;
+  final double unpaidAmount;
+  final DateTime? paymentStartDate;
+  final DateTime? paymentEndDate;
+  final int status;
+
+  PaymentSummary.fromJson(Map<String, dynamic> j)
+    : classSessionId = _i(j['classSessionId']),
+      className = (j['className'] ?? '') as String,
+      subjectName = (j['subjectName'] ?? '') as String,
+      totalStudents = _i(j['totalStudents']),
+      paidCount = _i(j['paidCount']),
+      unpaidCount = _i(j['unpaidCount']),
+      collectedAmount = _d(j['collectedAmount']),
+      unpaidAmount = _d(j['unpaidAmount']),
+      paymentStartDate = _dateOrNull(j['paymentStartDate']),
+      paymentEndDate = _dateOrNull(j['paymentEndDate']),
+      status = _i(j['status']);
+}
+
+class StudyPeriodItem {
+  final int id;
+  final String name;
+  final int periodNumber;
+  final String startTime;
+  final String endTime;
+  final bool isActive;
+
+  StudyPeriodItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      name = (j['name'] ?? '') as String,
+      periodNumber = _i(j['periodNumber']),
+      startTime = _normalizeTime(j['startTime']),
+      endTime = _normalizeTime(j['endTime']),
+      isActive = j['isActive'] != false;
+
+  /// Chuẩn hóa thời gian nhận từ backend.
+  static String _normalizeTime(dynamic value) {
+    if (value == null) return '00:00:00';
+
+    final time = value.toString().trim();
+
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$',
+    ).firstMatch(time);
+
+    if (match == null) return time;
+
+    final hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    final second = int.tryParse(match.group(3) ?? '0') ?? 0;
+
+    if (hour > 23 || minute > 59 || second > 59) {
+      return time;
+    }
+
+    return '${hour.toString().padLeft(2, '0')}:'
+        '${minute.toString().padLeft(2, '0')}:'
+        '${second.toString().padLeft(2, '0')}';
+  }
+
+  /// JSON dùng khi tạo mới.
+  Map<String, dynamic> toCreateJson() => {
+    'name': name,
+    'periodNumber': periodNumber,
+    'startTime': _normalizeTime(startTime),
+    'endTime': _normalizeTime(endTime),
+    'isActive': isActive,
+  };
+
+  /// JSON dùng khi cập nhật.
+  Map<String, dynamic> toJson() => {'id': id, ...toCreateJson()};
+}
+
+class AcademicYearItem {
+  final int id;
+  final DateTime startDate;
+  final DateTime endDate;
+  final bool isCurrent;
+  final int status; // 0 Dự kiến, 1 Đang diễn ra, 2 Đã hoàn thành, 3 Đã đóng
+  final int totalSessions;
+  final DateTime? closedAt;
+  final String? closeConfirmation;
+
+  AcademicYearItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      startDate = _date(j['startDate']),
+      endDate = _date(j['endDate']),
+      isCurrent = j['isCurrent'] == true,
+      status = _i(j['status']),
+      totalSessions = _i(j['totalSessions']),
+      closedAt = _dateOrNull(j['closedAt']),
+      closeConfirmation = j['closeConfirmation'] as String?;
+
+  String get displayName => '${startDate.year} - ${endDate.year}';
+  String get statusName => switch (status) {
+    1 => 'Đang diễn ra',
+    2 => 'Đã hoàn thành',
+    3 => 'Đã đóng',
+    _ => 'Dự kiến',
+  };
+}
+
+/// Chi tiết sinh viên dùng để điền sẵn form sửa.
+class StudentDetail {
+  final int id;
+  final String firstName;
+  final String lastName;
+  final DateTime dob;
+  final DateTime dateOfJoin;
+  final String? keyId;
+  final int majorId;
+  final String? majorName;
+  final int yearLevel;
+
+  StudentDetail.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      firstName = (j['firstName'] ?? '') as String,
+      lastName = (j['lastName'] ?? '') as String,
+      dob = _date(j['dob']),
+      dateOfJoin = _date(j['dateOfJoin']),
+      keyId = j['keyId'] as String?,
+      majorId = _i(j['majorId']),
+      majorName = j['majorName'] as String?,
+      yearLevel = _i(j['yearLevel']);
+}
+
+// ===================== ADMIN: BÁO CÁO HỌC TẬP =====================
+
+class SessionReport {
+  final int sessionId;
+  final String sessionName;
+  final String academicYear;
+  final int semesterNumber;
+  final String status;
+  final int totalClasses;
+  final int completedClasses;
+  final int cancelledClasses;
+  final int inProgressClasses;
+  final int totalEnrollments;
+  final int totalStudents;
+  final int completedStudents;
+  final int failedStudents;
+  final int droppedStudents;
+  final int paymentExpiredStudents;
+  final int pendingEnrollments;
+  final int totalFinalizedScores;
+  final int missingFinalizedScores;
+  final double? averageTotalScore;
+  final double? averageGpa;
+  final int passedStudents;
+  final double passRate;
+  final double failRate;
+
+  SessionReport.fromJson(Map<String, dynamic> j)
+    : sessionId = _i(j['sessionId']),
+      sessionName = (j['sessionName'] ?? '') as String,
+      academicYear = (j['academicYear'] ?? '') as String,
+      semesterNumber = _i(j['semesterNumber']),
+      status = (j['status'] ?? '').toString(),
+      totalClasses = _i(j['totalClasses']),
+      completedClasses = _i(j['completedClasses']),
+      cancelledClasses = _i(j['cancelledClasses']),
+      inProgressClasses = _i(j['inProgressClasses']),
+      totalEnrollments = _i(j['totalEnrollments']),
+      totalStudents = _i(j['totalStudents']),
+      completedStudents = _i(j['completedStudents']),
+      failedStudents = _i(j['failedStudents']),
+      droppedStudents = _i(j['droppedStudents']),
+      paymentExpiredStudents = _i(j['paymentExpiredStudents']),
+      pendingEnrollments = _i(j['pendingEnrollments']),
+      totalFinalizedScores = _i(j['totalFinalizedScores']),
+      missingFinalizedScores = _i(j['missingFinalizedScores']),
+      averageTotalScore = j['averageTotalScore'] == null
+          ? null
+          : _d(j['averageTotalScore']),
+      averageGpa = j['averageGPA'] == null ? null : _d(j['averageGPA']),
+      passedStudents = _i(j['passedStudents']),
+      passRate = _d(j['passRate']),
+      failRate = _d(j['failRate']);
+}
+
+class AcademicYearReport {
+  final int academicYearId;
+  final String academicYearName;
+  final String status;
+  final int totalSessions;
+  final int completedSessions;
+  final int totalClasses;
+  final int totalStudents;
+  final int totalEnrollments;
+  final int passedStudents;
+  final int failedStudents;
+  final int droppedStudents;
+  final int paymentExpiredStudents;
+  final double? averageTotalScore;
+  final double? averageGpa;
+  final double passRate;
+  final List<SessionReport> sessions;
+
+  AcademicYearReport.fromJson(Map<String, dynamic> j)
+    : academicYearId = _i(j['academicYearId']),
+      academicYearName = (j['academicYearName'] ?? '') as String,
+      status = (j['status'] ?? '').toString(),
+      totalSessions = _i(j['totalSessions']),
+      completedSessions = _i(j['completedSessions']),
+      totalClasses = _i(j['totalClasses']),
+      totalStudents = _i(j['totalStudents']),
+      totalEnrollments = _i(j['totalEnrollments']),
+      passedStudents = _i(j['passedStudents']),
+      failedStudents = _i(j['failedStudents']),
+      droppedStudents = _i(j['droppedStudents']),
+      paymentExpiredStudents = _i(j['paymentExpiredStudents']),
+      averageTotalScore = j['averageTotalScore'] == null
+          ? null
+          : _d(j['averageTotalScore']),
+      averageGpa = j['averageGPA'] == null ? null : _d(j['averageGPA']),
+      passRate = _d(j['passRate']),
+      sessions = asListDyn(j['sessions']).map(SessionReport.fromJson).toList();
+}
+
+List<Map<String, dynamic>> asListDyn(dynamic v) => (v is List)
+    ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+    : <Map<String, dynamic>>[];

@@ -1,0 +1,726 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/api_client.dart';
+import '../../core/models.dart';
+import '../../core/school_api.dart';
+import '../../widgets/common.dart';
+
+enum _FeeFilter { all, unpaid, paid }
+
+class FeesScreen extends StatefulWidget {
+  const FeesScreen({super.key});
+
+  @override
+  State<FeesScreen> createState() => _FeesScreenState();
+}
+
+class _FeesScreenState extends State<FeesScreen> {
+  _FeeFilter _filter = _FeeFilter.all;
+  String _search = '';
+  bool _openingPayment = false;
+
+  static const Color primary = Color(0xFF315F85);
+  static const Color background = Color(0xFFF6F8FA);
+  static const Color muted = Color(0xFF718096);
+  static const Color border = Color(0xFFE5EAF0);
+  static const Color success = Color(0xFF26845B);
+  static const Color danger = Color(0xFFD65353);
+
+  Future<List<FeeItem>> _load() async {
+    final list = await SchoolApi.instance.myFees();
+
+    list.sort((a, b) {
+      if (a.isPaid != b.isPaid) {
+        return a.isPaid ? 1 : -1;
+      }
+      return a.dueDate.compareTo(b.dueDate);
+    });
+
+    return list;
+  }
+
+  Future<void> _pay(
+    BuildContext context,
+    FeeItem fee,
+    Future<String> Function(int) createUrl,
+    String methodName,
+  ) async {
+    if (_openingPayment) return;
+
+    setState(() => _openingPayment = true);
+
+    try {
+      final url = await createUrl(fee.id);
+
+      final ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!context.mounted) return;
+
+      if (ok) {
+        showSnack(
+          context,
+          'Đã mở trang $methodName. Sau khi thanh toán, quay lại ứng dụng để cập nhật học phí.',
+        );
+      } else {
+        showSnack(context, 'Không mở được trang thanh toán.', error: true);
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        showSnack(context, e.message, error: true);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        showSnack(
+          context,
+          'Không thể khởi tạo thanh toán. Vui lòng thử lại.',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openingPayment = false);
+      }
+    }
+  }
+
+  Future<void> _choosePayment(BuildContext context, FeeItem fee) async {
+    if (_openingPayment) return;
+
+    final method = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final cs = Theme.of(sheetContext).colorScheme;
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Chọn cách thanh toán',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  fee.subjectName,
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  fmtMoney(fee.amount),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _paymentOption(
+                  context: sheetContext,
+                  icon: Icons.account_balance,
+                  title: 'VNPay',
+                  subtitle: 'Thanh toán qua cổng VNPay',
+                  value: 'vnpay',
+                ),
+                const SizedBox(height: 10),
+                _paymentOption(
+                  context: sheetContext,
+                  icon: Icons.qr_code_2,
+                  title: 'SePay',
+                  subtitle: 'Thanh toán bằng QR / ngân hàng',
+                  value: 'sepay',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (method == null || !mounted) return;
+
+    if (method == 'vnpay') {
+      await _pay(context, fee, SchoolApi.instance.createVnPayUrl, 'VNPay');
+    } else if (method == 'sepay') {
+      await _pay(context, fee, SchoolApi.instance.createSePayUrl, 'SePay');
+    }
+  }
+
+  Widget _paymentOption({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String value,
+  }) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () => Navigator.pop(context, value),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: primary, size: 27),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: background,
+        elevation: 0,
+        title: const Text(
+          'Học phí của tôi',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Làm mới',
+            onPressed: () => setState(() {}),
+            icon: const Icon(Icons.refresh),
+          ),
+          const SizedBox(width: 5),
+        ],
+      ),
+      body: AsyncBody<List<FeeItem>>(
+        load: _load,
+        builder: (context, fees, reload) {
+          final total = fees.fold<double>(0, (sum, fee) => sum + fee.amount);
+
+          final paidFees = fees.where((f) => f.isPaid).toList();
+          final unpaidFees = fees.where((f) => !f.isPaid).toList();
+
+          final paid = paidFees.fold<double>(0, (sum, fee) => sum + fee.amount);
+
+          final unpaid = unpaidFees.fold<double>(
+            0,
+            (sum, fee) => sum + fee.amount,
+          );
+
+          final progress = total <= 0 ? 0.0 : (paid / total).clamp(0.0, 1.0);
+
+          final filtered = fees.where((fee) {
+            final matchesFilter = switch (_filter) {
+              _FeeFilter.all => true,
+              _FeeFilter.paid => fee.isPaid,
+              _FeeFilter.unpaid => !fee.isPaid,
+            };
+
+            final matchesSearch = fee.subjectName.toLowerCase().contains(
+              _search.toLowerCase(),
+            );
+
+            return matchesFilter && matchesSearch;
+          }).toList();
+
+          return RefreshIndicator(
+            onRefresh: reload,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                _buildOverview(
+                  total: total,
+                  paid: paid,
+                  unpaid: unpaid,
+                  progress: progress,
+                  paidCount: paidFees.length,
+                  unpaidCount: unpaidFees.length,
+                ),
+
+                const SizedBox(height: 24),
+
+                const Text(
+                  'Các khoản học phí',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF293746),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                _buildSearch(),
+
+                const SizedBox(height: 12),
+
+                _buildFilters(
+                  all: fees.length,
+                  paid: paidFees.length,
+                  unpaid: unpaidFees.length,
+                ),
+
+                const SizedBox(height: 14),
+
+                Row(
+                  children: [
+                    const Spacer(),
+                    Text(
+                      '${filtered.length} khoản học phí',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
+
+                if (filtered.isEmpty)
+                  _buildEmpty()
+                else
+                  for (final fee in filtered) _buildFeeCard(context, fee),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ======================== OVERVIEW ========================
+
+  Widget _buildOverview({
+    required double total,
+    required double paid,
+    required double unpaid,
+    required double progress,
+    required int paidCount,
+    required int unpaidCount,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'CÒN PHẢI THANH TOÁN',
+            style: TextStyle(
+              color: muted,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            fmtMoney(unpaid),
+            style: const TextStyle(
+              fontSize: 27,
+              fontWeight: FontWeight.bold,
+              color: danger,
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          Row(
+            children: [
+              _overviewNumber('Tổng học phí', fmtMoney(total)),
+              const Spacer(),
+              _overviewNumber(
+                'Đã đóng',
+                fmtMoney(paid),
+                color: success,
+                alignEnd: true,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 9,
+              backgroundColor: const Color(0xFFEDF0F3),
+              valueColor: const AlwaysStoppedAnimation<Color>(success),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          Row(
+            children: [
+              Text(
+                'Đã thanh toán ${(progress * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(fontSize: 11, color: muted),
+              ),
+              const Spacer(),
+              Text(
+                '$paidCount/${paidCount + unpaidCount} khoản đã đóng',
+                style: const TextStyle(fontSize: 11, color: muted),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+          const Divider(height: 1),
+          const SizedBox(height: 13),
+
+          Row(
+            children: [
+              const Icon(Icons.info_outline, size: 17, color: muted),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  unpaidCount == 0
+                      ? 'Bạn đã hoàn thành các khoản học phí.'
+                      : 'Bạn còn $unpaidCount khoản chưa thanh toán.',
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _overviewNumber(
+    String title,
+    String value, {
+    Color color = const Color(0xFF293746),
+    bool alignEnd = false,
+  }) {
+    return Column(
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(color: muted, fontSize: 11)),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ======================== SEARCH ========================
+
+  Widget _buildSearch() {
+    return TextField(
+      decoration: InputDecoration(
+        hintText: 'Tìm theo tên môn học...',
+        hintStyle: const TextStyle(fontSize: 13),
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: _search.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  setState(() => _search = '');
+                },
+              )
+            : null,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: primary),
+        ),
+      ),
+      onChanged: (value) {
+        setState(() => _search = value);
+      },
+    );
+  }
+
+  // ======================== FILTERS ========================
+
+  Widget _buildFilters({
+    required int all,
+    required int paid,
+    required int unpaid,
+  }) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _filterChip('Tất cả', all, _FeeFilter.all),
+          const SizedBox(width: 8),
+          _filterChip('Chưa đóng', unpaid, _FeeFilter.unpaid),
+          const SizedBox(width: 8),
+          _filterChip('Đã đóng', paid, _FeeFilter.paid),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, int count, _FeeFilter filter) {
+    final selected = _filter == filter;
+
+    return ChoiceChip(
+      selected: selected,
+      showCheckmark: false,
+      label: Text('$label ($count)'),
+      selectedColor: const Color(0xFFE5EFF7),
+      backgroundColor: Colors.white,
+      side: BorderSide(color: selected ? primary : border),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+        color: selected ? primary : muted,
+      ),
+      onSelected: (_) {
+        setState(() => _filter = filter);
+      },
+    );
+  }
+
+  // ======================== FEE CARD ========================
+
+  Widget _buildFeeCard(BuildContext context, FeeItem fee) {
+    final paid = fee.isPaid;
+    final color = paid ? success : danger;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  fee.subjectName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                    color: Color(0xFF293746),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.09),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      paid ? Icons.check_circle : Icons.schedule,
+                      size: 13,
+                      color: color,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      paid ? 'Đã đóng' : 'Chưa đóng',
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 13),
+
+          Row(
+            children: [
+              _infoTag(Icons.school_outlined, '${fee.credits} tín chỉ'),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _infoTag(Icons.event_outlined, fmtDate(fee.dueDate)),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 13),
+
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Số tiền',
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      fmtMoney(fee.amount),
+                      style: const TextStyle(
+                        color: Color(0xFF293746),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 19,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${fmtMoney(fee.pricePerCredit)} / tín chỉ',
+                      style: const TextStyle(color: muted, fontSize: 10),
+                    ),
+                    if (paid && fee.paidAt != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        'Đã thanh toán ${fmtDateTime(fee.paidAt!)}',
+                        style: const TextStyle(color: success, fontSize: 10),
+                      ),
+                    ],
+                    if (paid && fee.paymentMethod != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        'Phương thức: ${fee.paymentMethod}',
+                        style: const TextStyle(color: muted, fontSize: 10),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              if (!paid)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: _openingPayment
+                      ? null
+                      : () => _choosePayment(context, fee),
+                  icon: _openingPayment
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.payment, size: 16),
+                  label: const Text(
+                    'Thanh toán',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                )
+              else
+                const Icon(Icons.verified, color: success, size: 27),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoTag(IconData icon, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: muted),
+        const SizedBox(width: 5),
+        Text(text, style: const TextStyle(fontSize: 11, color: muted)),
+      ],
+    );
+  }
+
+  // ======================== EMPTY ========================
+
+  Widget _buildEmpty() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 35, horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: border),
+      ),
+      child: const Column(
+        children: [
+          Icon(Icons.receipt_long_outlined, size: 42, color: muted),
+          SizedBox(height: 12),
+          Text(
+            'Không tìm thấy khoản học phí',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 5),
+          Text(
+            'Thử thay đổi từ khóa hoặc bộ lọc.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
