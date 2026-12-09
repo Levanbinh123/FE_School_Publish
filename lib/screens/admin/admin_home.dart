@@ -1,3 +1,4 @@
+import '../business_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -388,6 +389,7 @@ class _AdminHomeState extends State<AdminHome> {
       ),
 
       actions: [
+ IconButton(tooltip: 'Nghiệp vụ bổ sung', icon: const Icon(Icons.fact_check_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BusinessScreen(role: isAdmin ? 'Admin' : 'Accountant')))),
         Padding(
           padding: const EdgeInsets.only(right: 18),
           child: Center(

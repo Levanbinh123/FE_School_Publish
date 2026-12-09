@@ -560,14 +560,14 @@ class SchoolApi {
 
   // Tính điểm toàn bộ sinh viên trong lớp học phần
   Future<List<StudentScoreViewModel>> calculateClassScores(
-    int classSessionId,
+    int classSessionId, {bool finalize = true}
   ) async {
     if (classSessionId <= 0) {
       throw ApiException('Mã lớp học phần không hợp lệ.');
     }
 
     final res = await _c.post(
-      '/api/teacher/scores/class-session/$classSessionId/calculate',
+      '/api/teacher/scores/class-session/$classSessionId/calculate?finalize=$finalize',
       body: {},
     );
 

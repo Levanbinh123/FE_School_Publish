@@ -254,7 +254,7 @@ class ApiClient {
 
     // Other errors
     throw ApiException(
-      _extractMessage(data) ?? 'Lỗi máy chủ (${response.statusCode}).',
+      _extractMessage(data) ?? (data == null && body.trim().isNotEmpty && !body.trimLeft().startsWith('<') && body.length < 1000 ? body : null) ?? 'Lỗi máy chủ (${response.statusCode}).',
       statusCode: response.statusCode,
     );
   }
@@ -264,6 +264,7 @@ class ApiClient {
   // ============================================================
 
   String? _extractMessage(dynamic data) {
+    if (data is String && data.trim().isNotEmpty) return data;
     if (data is Map) {
       if (data['message'] is String) {
         return data['message'] as String;

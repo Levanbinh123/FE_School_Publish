@@ -1,3 +1,4 @@
+import '../business_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -376,6 +377,7 @@ class _TeacherHomeState extends State<TeacherHome> {
             ),
 
             actions: [
+ IconButton(tooltip: 'Nghiệp vụ bổ sung', icon: const Icon(Icons.fact_check_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BusinessScreen(role: 'Teacher')))),
               if (isWebLayout)
                 Padding(
                   padding: const EdgeInsets.only(right: 20),

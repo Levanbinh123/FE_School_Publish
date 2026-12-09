@@ -38,7 +38,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
 
     try {
       final result = await SchoolApi.instance.getClassSessionStudents(
-        _classSessionId,
+        _classSessionId, finalize: finalize,
       );
 
       if (!mounted) return;
@@ -53,16 +53,15 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
     }
   }
 
-  Future<void> _calculateClassScores() async {
+  Future<void> _calculateClassScores({bool finalize = true}) async {
     if (_students.isEmpty) {
       _showMessage('Môn học chưa có sinh viên.');
       return;
     }
 
-    if (_finalizedCount > 0) {
+    if (_finalizedCount == _students.length) {
       _showMessage(
-        'Lớp đang có sinh viên đã chốt điểm. '
-        'Backend không cho phép tính lại lớp này.',
+        'Toàn bộ sinh viên đã chốt điểm.',
       );
       return;
     }
@@ -70,10 +69,9 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xác nhận tính điểm'),
+        title: Text(finalize ? 'Xác nhận chốt điểm' : 'Tính điểm nháp'),
         content: Text(
-          'Tính và chốt điểm cho toàn bộ ${_students.length} sinh viên?\n\n'
-          'Sau khi chốt, backend không cho phép tính lại.',
+          finalize ? 'Chốt điểm các sinh viên chưa chốt? Sau khi chốt không thể sửa.' : 'Tính và lưu điểm nháp cho các sinh viên chưa chốt?',
         ),
         actions: [
           TextButton(
@@ -93,7 +91,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
 
     try {
       final result = await SchoolApi.instance.calculateClassScores(
-        _classSessionId,
+        _classSessionId, finalize: finalize,
       );
 
       if (!mounted) return;
@@ -101,7 +99,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
         _students = result;
         _calculating = false;
       });
-      _showMessage('Đã tính và chốt điểm cho ${result.length} sinh viên.');
+      _showMessage(finalize ? 'Đã chốt điểm lớp.' : 'Đã lưu điểm nháp.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _calculating = false);
@@ -437,7 +435,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
             FilledButton.icon(
               onPressed: _loadingStudents || _calculating
                   ? null
-                  : _calculateClassScores,
+                  : () => _calculateClassScores(),
               icon: _calculating
                   ? const SizedBox(
                       width: 16,
@@ -451,6 +449,12 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
               label: Text(
                 _calculating ? 'Đang tính điểm...' : 'Tính và chốt điểm lớp',
               ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _loadingStudents || _calculating ? null : () => _calculateClassScores(finalize: false),
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Tính điểm nháp'),
             ),
             const SizedBox(height: 8),
             Wrap(

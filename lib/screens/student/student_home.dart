@@ -9,6 +9,7 @@ import 'class_learning_screen.dart';
 import 'fees_screen.dart';
 import 'registration_screen.dart';
 import 'scores_screen.dart';
+import 'graduation_screen.dart';
 
 class StudentHome extends StatefulWidget {
   const StudentHome({super.key});
@@ -296,6 +297,7 @@ class _StudentHomeState extends State<StudentHome> {
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
             ),
             actions: [
+              IconButton(tooltip: 'Kết quả tốt nghiệp', icon: const Icon(Icons.school_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GraduationScreen()))),
               if (isWebLayout)
                 Padding(
                   padding: const EdgeInsets.only(right: 20),
