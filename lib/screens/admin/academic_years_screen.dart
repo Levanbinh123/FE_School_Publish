@@ -6,6 +6,7 @@ import '../../widgets/common.dart';
 import '../../widgets/crud.dart';
 import '../../widgets/form_sheet.dart';
 import 'academic_report_screen.dart';
+import 'close_academic_year_dialog.dart';
 
 class AcademicYearsScreen extends StatelessWidget {
   final bool embedded;
@@ -80,44 +81,23 @@ class AcademicYearsScreen extends StatelessWidget {
   }
 
   Future<bool?> _close(BuildContext context, AcademicYearItem y) async {
-    final v = await showFormSheet(
-      context,
-      title: 'Đóng năm học ${y.displayName}',
-      note:
-          'Đóng năm học là thao tác KHÔNG thể hoàn tác: điểm và dữ liệu '
-          'của năm học sẽ bị khoá. Hãy chắc chắn đã rà soát đầy đủ.',
-      submitText: 'Đóng năm học',
-      fields: const [
-        FieldSpec(
-          'reviewed',
-          'Tôi xác nhận đã rà soát toàn bộ dữ liệu',
-          kind: FieldKind.switchBox,
-          initial: false,
-          required: false,
+    final message = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CloseAcademicYearDialog(
+        year: y,
+        onSubmit: (signature) => SchoolApi.instance.closeAcademicYear(
+          y.id,
+          confirmation: 'Tôi xác nhận đã rà soát toàn bộ dữ liệu và đồng ý '
+              'đóng năm học ${y.displayName}.',
+          signature: signature,
         ),
-        FieldSpec(
-          'confirmation',
-          'Lời xác nhận (tối thiểu 20 ký tự)',
-          minLength: 20,
-          maxLines: 3,
-        ),
-        FieldSpec('signature', 'Chữ ký (nhập họ tên người đóng sổ)'),
-      ],
-      validate: (v) => v['reviewed'] == true
-          ? null
-          : 'Bạn phải xác nhận đã rà soát dữ liệu.',
-    );
-
-    if (v == null || !context.mounted) return false;
-
-    return runAction(
-      context,
-      () => SchoolApi.instance.closeAcademicYear(
-        y.id,
-        confirmation: v['confirmation'],
-        signature: v['signature'],
       ),
     );
+
+    if (message == null || !context.mounted) return false;
+    showSnack(context, message);
+    return true;
   }
 
   Color _statusColor(int status) {

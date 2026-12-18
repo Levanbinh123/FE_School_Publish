@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/models.dart';
+import '../core/school_api.dart';
+import '../widgets/common.dart';
 
 class ReconciliationScreen extends StatefulWidget {
   const ReconciliationScreen({super.key});
@@ -8,7 +11,10 @@ class ReconciliationScreen extends StatefulWidget {
 }
 
 class _ReconciliationScreenState extends State<ReconciliationScreen> {
-  final session = TextEditingController();
+  List<SessionItem> sessions = [];
+  int? selectedSession;
+  bool loadingSessions = true;
+  String? sessionError;
   bool busy = false, flaggedOnly = false;
   String? error;
   int? loadedSession;
@@ -17,13 +23,39 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
   Map<String, dynamic> summary = {}, sessionSummary = {};
   List<Map<String, dynamic>> rows = [];
   @override
-  void dispose() { session.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    loadSessions();
+  }
+
+  Future<void> loadSessions() async {
+    setState(() { loadingSessions = true; sessionError = null; });
+    try {
+      final result = await SchoolApi.instance.sessions();
+      if (!mounted) return;
+      setState(() {
+        sessions = result;
+        if (!sessions.any((s) => s.id == selectedSession)) {
+          selectedSession = null;
+          loadedSession = null;
+          rows = [];
+          summary = {};
+          sessionSummary = {};
+          total = 0;
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => sessionError = '$e');
+    } finally {
+      if (mounted) setState(() => loadingSessions = false);
+    }
+  }
 
   Future<void> load(int target) async {
     if (busy) return;
-    final id = int.tryParse(session.text.trim());
+    final id = selectedSession;
     if (id == null || id <= 0) {
-      setState(() => error = 'Nhập ID học kỳ hợp lệ');
+      setState(() => error = 'Vui lòng chọn học kỳ');
       return;
     }
     setState(() { busy = true; error = null; rows = []; summary = {}; sessionSummary = {}; loadedSession = null; total = 0; });
@@ -39,6 +71,17 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
   }
 
   static const labels = <String, String>{'grossRecorded':'Đã thu ghi nhận', 'refundedRecorded':'Đã hoàn ghi nhận', 'refundPending':'Chờ hoàn', 'netRecorded':'Thu ròng ghi nhận', 'flaggedFees':'Hóa đơn có cảnh báo'};
+  String _money(dynamic amount) => amount is num ? fmtMoney(amount) : '—';
+  static const detailLabels = <String, String>{
+    'paymentMethod': 'Phương thức thanh toán',
+    'expected': 'Số tiền phải thu',
+    'grossRecorded': 'Đã thu ghi nhận',
+    'refundedRecorded': 'Đã hoàn ghi nhận',
+    'refundPending': 'Đang chờ hoàn',
+    'netRecorded': 'Thu ròng ghi nhận',
+    'heldInvoiceAmount': 'Số tiền đang giữ',
+    'transferredInvoiceAmount': 'Số tiền đã chuyển',
+  };
   static const warnings = <String, String>{'CASH_NOT_VERIFIED':'Chưa xác minh tiền mặt','STUDENT_MISMATCH':'Sai sinh viên','INCOMPLETE_PAYMENT_RECORD':'Thiếu thông tin giao dịch','MULTIPLE_UNREFUNDED_PAYMENTS':'Nhiều giao dịch chưa hoàn','PAID_AMOUNT_MISMATCH':'Sai số tiền','UNALLOCATED_RECEIPT':'Khoản thu chưa phân bổ','REFUND_NOT_MATCHED':'Không khớp giao dịch hoàn tiền','VOID_REVIEW':'Cần kiểm tra giao dịch hủy'};
   List<String> flags(Map<String, dynamic> row) => (row['flags'] is List) ? (row['flags'] as List).map((v) => v.toString()).toList() : [];
   @override
@@ -46,24 +89,41 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
     final visible = rows;
     return Scaffold(appBar: AppBar(title: const Text('Đối soát tài chính')), body: ListView(padding: const EdgeInsets.all(16), children: [
       const Text('Đối soát nội bộ, chỉ đọc. Chưa xác minh sao kê ngân hàng và tiền mặt.'),
-      TextField(controller: session, enabled: !busy, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID học kỳ'), onChanged: (_) => setState(() { loadedSession = null; rows = []; summary = {}; sessionSummary = {}; total = 0; error = null; })),
-      FilledButton(onPressed: busy ? null : () => load(1), child: const Text('Đối soát')),
+      if (loadingSessions) const LinearProgressIndicator(),
+      if (sessionError != null) ...[
+        Text(sessionError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        OutlinedButton(onPressed: loadingSessions ? null : loadSessions, child: const Text('Tải lại học kỳ')),
+      ],
+      if (!loadingSessions && sessionError == null && sessions.isEmpty)
+        const Text('Chưa có học kỳ để đối soát.'),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<int>(
+        key: ValueKey(selectedSession),
+        value: selectedSession,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Chọn học kỳ'),
+        items: [for (final s in sessions) DropdownMenuItem(value: s.id, child: Text('${s.name} • ${s.academicYear}', overflow: TextOverflow.ellipsis))],
+        onChanged: busy || loadingSessions ? null : (v) => setState(() {
+          selectedSession = v; loadedSession = null; rows = []; summary = {}; sessionSummary = {}; total = 0; error = null;
+        }),
+      ),
+      FilledButton(onPressed: busy || loadingSessions || sessionError != null || selectedSession == null ? null : () => load(1), child: const Text('Đối soát')),
       if (busy) const LinearProgressIndicator(),
       if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (loadedSession != null) ...[
         Text('Học kỳ $loadedSession — ${flaggedOnly ? "Có cảnh báo:" : "Tổng:"} $total hóa đơn'),
         const Text('Tổng hợp toàn học kỳ (chỉ giao dịch trực tuyến)', style: TextStyle(fontWeight: FontWeight.bold)),
-        for (final e in labels.entries.where((e) => e.key != 'flaggedFees')) ListTile(dense: true, title: Text(e.value), trailing: Text('${sessionSummary[e.key] ?? "—"}')),
+        for (final e in labels.entries.where((e) => e.key != 'flaggedFees')) ListTile(dense: true, title: Text(e.value), trailing: Text(_money(sessionSummary[e.key]))),
         Text('Hóa đơn tiền mặt chưa xác minh: ${sessionSummary['cashFees']}'),
         const Text('Tổng hợp trang hiện tại (VND, trừ số lượng hóa đơn)', style: TextStyle(fontWeight: FontWeight.bold)),
-        for (final e in labels.entries) ListTile(dense: true, title: Text(e.value), trailing: Text('${summary[e.key] ?? 0}')),
+        for (final e in labels.entries) ListTile(dense: true, title: Text(e.value), trailing: Text(e.key == 'flaggedFees' ? '${summary[e.key] ?? 0}' : _money(summary[e.key]))),
         SwitchListTile(title: const Text('Chỉ hiện hóa đơn có cảnh báo trong học kỳ'), value: flaggedOnly, onChanged: busy ? null : (v) { setState(() => flaggedOnly = v); load(1); }),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [TextButton(onPressed: busy || page <= 1 ? null : () => load(page - 1), child: const Text('Trước')), Text('Trang $page'), TextButton(onPressed: busy || page * size >= total ? null : () => load(page + 1), child: const Text('Sau'))]),
         if (visible.isEmpty) const Text('Không có hóa đơn phù hợp trên trang này.'),
         for (final r in visible) Card(child: ExpansionTile(title: Text('Hóa đơn #${r['feeId']} — SV #${r['studentId']}'), subtitle: Text('${r['status']} | ${r['fundsStatus']} | ${flags(r).length} cảnh báo'), children: [
-          for (final key in ['paymentMethod','expected','grossRecorded','refundedRecorded','refundPending','netRecorded','heldInvoiceAmount','transferredInvoiceAmount']) ListTile(dense: true, title: Text(key), trailing: Text('${r[key] ?? "—"}')),
+          for (final e in detailLabels.entries) ListTile(dense: true, title: Text(e.value), trailing: Text(e.key == 'paymentMethod' ? '${r[e.key] ?? "—"}' : _money(r[e.key]))),
           for (final flag in flags(r)) ListTile(leading: const Icon(Icons.warning_amber), title: Text(warnings[flag] ?? flag)),
-          for (final p in asList(r['payments'])) ListTile(title: Text('${p['provider']} #${p['id']} — ${p['status']}'), subtitle: Text('Số tiền: ${p['amount']} | Mã: ${p['reference'] ?? "—"} | Ngày: ${p['paidAt'] ?? "—"}')),
+          for (final p in asList(r['payments'])) ListTile(title: Text('${p['provider']} #${p['id']} — ${p['status']}'), subtitle: Text('Số tiền: ${_money(p['amount'])} | Mã: ${p['reference'] ?? "—"} | Ngày: ${p['paidAt'] ?? "—"}')),
         ])),
       ],
     ]));

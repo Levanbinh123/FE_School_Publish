@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
+import 'package:school_app_admin/core/api_client.dart';
 import 'package:school_app_admin/core/models.dart';
+import 'package:school_app_admin/widgets/form_sheet.dart';
 import 'package:school_app_admin/core/school_api.dart';
 
 /// Màn hình bảng điểm của một lớp học phần cụ thể.
@@ -22,6 +24,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
 
   bool _loadingStudents = true;
   bool _calculating = false;
+  bool _requestingCorrection = false;
   String _searchText = '';
 
   int get _classSessionId => widget.classSession.id;
@@ -70,7 +73,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
         title: Text(finalize ? 'Xác nhận chốt điểm' : 'Tính điểm nháp'),
         content: Text(
           finalize
-              ? 'Chốt điểm các sinh viên chưa chốt? Sau khi chốt không thể sửa.'
+              ? 'Chốt điểm các sinh viên chưa chốt? Sau khi chốt chỉ được sửa qua yêu cầu Admin phê duyệt.'
               : 'Tính và lưu điểm nháp cho các sinh viên chưa chốt?',
         ),
         actions: [
@@ -151,6 +154,61 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
     } catch (e) {
       if (!mounted) return;
       _showMessage('Không thể chốt điểm: $e');
+    }
+  }
+
+  Future<void> _requestCorrection(StudentScoreViewModel student) async {
+    if (_requestingCorrection || !student.hasScore ||
+        !student.isFinalized || student.id <= 0 || widget.classSession.isCancelled) return;
+
+    final v = await showFormSheet(
+      context,
+      title: 'Yêu cầu sửa điểm',
+      note: '${student.studentName} • ${widget.classSession.label}\n'
+          'Điểm hiện tại: ${student.totalScore.toStringAsFixed(2)}. '
+          'Điểm chỉ thay đổi sau khi Admin phê duyệt, trong học kỳ còn hiệu lực.',
+      submitText: 'Gửi yêu cầu',
+      fields: [
+        FieldSpec('attendance', 'Điểm danh', kind: FieldKind.decimal,
+          initial: student.attendanceScore, min: 0, max: 10,
+          enabled: widget.classSession.hasAttendance),
+        FieldSpec('quiz', 'Bài tập', kind: FieldKind.decimal, initial: student.quizScore, min: 0, max: 10),
+        FieldSpec('midterm', 'Giữa kỳ', kind: FieldKind.decimal, initial: student.midtermScore, min: 0, max: 10),
+        FieldSpec('final', 'Cuối kỳ', kind: FieldKind.decimal, initial: student.finalScore, min: 0, max: 10),
+        const FieldSpec('reason', 'Lý do sửa điểm', maxLines: 3),
+      ],
+      validate: (v) {
+        if ((v['reason'] as String).length > 1000) return 'Lý do tối đa 1000 ký tự.';
+        if (v['attendance'] == student.attendanceScore &&
+            v['quiz'] == student.quizScore &&
+            v['midterm'] == student.midtermScore &&
+            v['final'] == student.finalScore) return 'Chưa có điểm nào thay đổi.';
+        return null;
+      },
+    );
+    if (v == null || !mounted) return;
+
+    setState(() => _requestingCorrection = true);
+    try {
+      await ApiClient.instance.post(
+        '/api/grade-corrections/class/$_classSessionId/score/${student.id}',
+        body: {
+          'attendance': v['attendance'],
+          'quiz': v['quiz'],
+          'midterm': v['midterm'],
+          'final': v['final'],
+          'reason': v['reason'],
+        },
+      );
+      if (mounted) _showMessage('Đã gửi yêu cầu sửa điểm. Xem trạng thái trong Nghiệp vụ bổ sung.');
+    } on ApiException catch (e) {
+      if (mounted) _showMessage(e.statusCode == 409
+          ? 'Không thể gửi: học kỳ đã khóa hoặc bản ghi đã có yêu cầu chờ duyệt. ${e.message}'
+          : e.message);
+    } catch (e) {
+      if (mounted) _showMessage('Không gửi được yêu cầu: $e');
+    } finally {
+      if (mounted) setState(() => _requestingCorrection = false);
     }
   }
 
@@ -669,7 +727,7 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                       ),
                       DataColumn(
                         label: Text(
-                          'Chốt điểm',
+                          'Thao tác',
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -747,7 +805,15 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
                                       color: Colors.orange,
                                     ),
                                   )
-                                : const Text('—'),
+                                : student.hasScore && student.isFinalized &&
+                                      student.id > 0 && !widget.classSession.isCancelled
+                                  ? TextButton(
+                                      onPressed: _requestingCorrection || _calculating
+                                          ? null
+                                          : () => _requestCorrection(student),
+                                      child: const Text('Yêu cầu sửa điểm'),
+                                    )
+                                  : const Text('—'),
                           ),
                         ],
                       );

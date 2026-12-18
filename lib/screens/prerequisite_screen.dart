@@ -20,7 +20,15 @@ class _PrerequisiteScreenState extends State<PrerequisiteScreen> {
     if (busy || !mounted) return;
     setState(() { busy = true; error = null; });
     try { await action(); }
-    catch (e) { if (mounted) setState(() => error = e.toString()); }
+    catch (e) {
+      if (mounted) setState(() => error = switch ('$e') {
+        'Circular prerequisite.' => 'Không thể thêm vì tạo vòng lặp tiên quyết.',
+        'A subject cannot require itself.' => 'Môn học không thể tiên quyết cho chính nó.',
+        'Subject already has enrollment history; curriculum versioning is required.' ||
+        'Subject already has enrollment history.' => 'Môn đã có lịch sử đăng ký, không thể thay đổi điều kiện tiên quyết.',
+        _ => '$e',
+      });
+    }
     finally { if (mounted) setState(() => busy = false); }
   }
   Future<void> refresh() => run(() async {
@@ -62,7 +70,7 @@ class _PrerequisiteScreenState extends State<PrerequisiteScreen> {
     body: ListView(padding: const EdgeInsets.all(20), children: [
       if (busy) const LinearProgressIndicator(),
       if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      DropdownButtonFormField<int>(value: subject, isExpanded: true, decoration: const InputDecoration(labelText: 'Môn học'), items: [for (final e in subjects.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))], onChanged: busy ? null : (v) { setState(() { subject = v; candidate = null; required = {}; loaded = false; }); if (v != null) run(fetch); }),
+      DropdownButtonFormField<int>(key: ValueKey(subject), value: subject, isExpanded: true, decoration: const InputDecoration(labelText: 'Môn học'), items: [for (final e in subjects.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))], onChanged: busy ? null : (v) { setState(() { subject = v; candidate = null; required = {}; loaded = false; }); if (v != null) run(fetch); }),
       if (loaded) ...[
         const SizedBox(height: 20), const Text('Các môn bắt buộc phải đạt trước'),
         if (required.isEmpty) const Text('Chưa có môn tiên quyết'),

@@ -1,70 +1,197 @@
 import 'package:flutter/material.dart';
+
 import '../core/api_client.dart';
+import '../core/models.dart';
+import '../core/school_api.dart';
+import '../widgets/common.dart';
+import '../widgets/form_sheet.dart';
+import 'business/graduation_policy_screen.dart';
+import 'business/student_select_screen.dart';
 
 class CurriculumScreen extends StatefulWidget {
   const CurriculumScreen({super.key});
   @override
   State<CurriculumScreen> createState() => _CurriculumScreenState();
 }
+
 class _CurriculumScreenState extends State<CurriculumScreen> {
-  final api = ApiClient.instance;
-  static const base = '/api/admin/curricula';
-  List<Map<String,dynamic>> rows = [], majors = [], subjects = [];
-  bool busy = false;
-  String? error;
+  static const _base = '/api/admin/curricula';
+  final _api = ApiClient.instance;
+  List<Map<String, dynamic>> _rows = [];
+  List<MajorItem> _majors = [];
+  List<SubjectItem> _subjects = [];
+  bool _busy = false;
+  String? _error;
+
   @override
-  void initState() { super.initState(); run(load); }
-  Future<void> load() async {
-    final r = asList(unwrapData(await api.get(base)));
-    final m = asList(unwrapData(await api.get('/api/admin/majors')));
-    final s = asList(unwrapData(await api.get('/api/admin/Subjects')));
-    if (mounted) setState(() { rows=r; majors=m; subjects=s; });
+  void initState() {
+    super.initState();
+    _run(_load);
   }
-  Future<void> run(Future<void> Function() task) async {
-    if (!mounted || busy) return;
-    setState(() { busy=true; error=null; });
-    try { await task(); } catch(e) { if(mounted) setState(()=>error=e.toString()); }
-    finally { if(mounted) setState(()=>busy=false); }
+
+  Future<void> _load() async {
+    final data = unwrapData(await _api.get(_base));
+    if (data is! List) throw const FormatException('Danh sách chương trình không hợp lệ.');
+    final majors = await SchoolApi.instance.majors();
+    final subjects = await SchoolApi.instance.subjects();
+    if (mounted) setState(() { _rows = asList(data); _majors = majors; _subjects = subjects; });
   }
-  String name(List<Map<String,dynamic>> list, dynamic id) {
-    for(final x in list) { if('${x['id']}'=='$id') return '${x['name'] ?? id}'; }
-    return '#$id';
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (!mounted || _busy) return;
+    setState(() { _busy = true; _error = null; });
+    try { await action(); }
+    catch (e) { if (mounted) setState(() => _error = '$e'); }
+    finally { if (mounted) setState(() => _busy = false); }
   }
-  Future<List<String>?> ask(String title, List<String> labels, List<String> initial, {List<Map<String,dynamic>>? choices}) async {
-    final values=List<String>.from(initial);
-    return showDialog<List<String>>(context:context,builder:(ctx)=>AlertDialog(title:Text(title),content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      for(var i=0;i<labels.length;i++) Padding(padding:const EdgeInsets.only(bottom:12),child:i==0 && choices!=null ? DropdownButtonFormField<String>(value:choices.any((x)=>'${x['id']}'==values[0])?values[0]:null,isExpanded:true,decoration:InputDecoration(labelText:labels[i]),items:[for(final x in choices) DropdownMenuItem(value:'${x['id']}',child:Text('${x['name'] ?? x['id']}',overflow:TextOverflow.ellipsis))],onChanged:(v)=>values[0]=v??'') : TextFormField(initialValue:values[i],decoration:InputDecoration(labelText:labels[i]),onChanged:(v)=>values[i]=v)),
-    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Hủy')),FilledButton(onPressed:()=>Navigator.pop(ctx,values),child:const Text('Xác nhận'))]));
+
+  String _majorName(dynamic id) {
+    for (final m in _majors) { if (m.id == id) return m.name; }
+    return 'Ngành #$id';
   }
-  int positive(String v) { final n=int.tryParse(v.trim()); if(n==null||n<=0) throw Exception('Cần số nguyên dương'); return n; }
-  Future<void> create() async {
-    final v=await ask('Tạo phiên bản',['Ngành','Tên phiên bản'],['',''],choices:majors);
-    if(v==null)return;
-    await run(() async { final version=v[1].trim(); if(version.isEmpty||version.length>80) throw Exception('Tên phiên bản không hợp lệ'); await api.post(base,body:{'majorId':positive(v[0]),'version':version}); await load(); });
+
+  String _subjectName(dynamic id) {
+    for (final s in _subjects) { if (s.id == id) return s.name; }
+    return 'Môn #$id';
   }
-  Future<void> policy(Map<String,dynamic> c) async {
-    final v=await ask('Chính sách tốt nghiệp',['Tín chỉ yêu cầu','GPA tối thiểu (0–4)'],['${c['requiredCredits']}','${c['minimumGraduationGpa']}']); if(v==null)return;
-    await run(() async { final g=double.tryParse(v[1]); if(g==null||!g.isFinite||g<0||g>4) throw Exception('GPA không hợp lệ'); await api.put('$base/${c['id']}/policy',body:{'requiredCredits':positive(v[0]),'minimumGraduationGpa':g}); await load(); });
+
+  Future<void> _save(Future<dynamic> Function() action) => _run(() async {
+    await action();
+    if (!mounted) return;
+    showSnack(context, 'Đã cập nhật chương trình.');
+    // Avoid showing obsolete edit controls if the following refresh fails.
+    setState(() => _rows = []);
+    await _load();
+  });
+
+  Future<void> _create() async {
+    final v = await showFormSheet(context,
+      title: 'Tạo phiên bản chương trình',
+      note: 'Chương trình sao chép danh mục môn và chính sách tốt nghiệp gốc của ngành. Hãy cấu hình chính sách và phân loại tất cả môn trước.',
+      fields: [
+        FieldSpec('major', 'Ngành đào tạo', kind: FieldKind.dropdown,
+          options: [for (final m in _majors) Opt(m.id, m.name)]),
+        const FieldSpec('version', 'Tên phiên bản / khóa tuyển sinh', hint: 'VD: K2026'),
+      ],
+      validate: (v) => (v['version'] as String).length > 80 ? 'Tên phiên bản tối đa 80 ký tự.' : null,
+    );
+    if (v == null || !mounted) return;
+    await _save(() => _api.post(_base, body: {'majorId': v['major'], 'version': v['version']}));
   }
-  Future<void> subject(Map<String,dynamic> c,[Map<String,dynamic>? item]) async {
-    final v=await ask('Cập nhật môn',['Môn học','Năm học','Bắt buộc: 1, tự chọn: 0'],[item==null?'':'${item['subjectId']}','${item?['yearLevel']??1}',item?['isRequired']==false?'0':'1'],choices:item==null?subjects:subjects.where((x)=>'${x['id']}'=='${item['subjectId']}').toList()); if(v==null)return;
-    await run(() async { if(!['0','1'].contains(v[2]))throw Exception('Nhập 0 hoặc 1'); await api.put('$base/${c['id']}/subjects/${positive(v[0])}',body:{'yearLevel':positive(v[1]),'isRequired':v[2]=='1'}); await load(); });
+
+  Future<void> _policy(Map<String, dynamic> c) async {
+    final v = await showFormSheet(context,
+      title: 'Chính sách của phiên bản',
+      fields: [
+        FieldSpec('credits', 'Tín chỉ yêu cầu', kind: FieldKind.integer, initial: c['requiredCredits'], min: 1),
+        FieldSpec('gpa', 'GPA tối thiểu (hệ 4)', kind: FieldKind.decimal, initial: c['minimumGraduationGpa'], min: 0, max: 4),
+      ],
+    );
+    if (v == null || !mounted) return;
+    await _save(() => _api.put('$_base/${c['id']}/policy', body: {'requiredCredits': v['credits'], 'minimumGraduationGpa': v['gpa']}));
   }
-  Future<void> confirm(String title, Future<void> Function() action) async {
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(title),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Hủy')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Xác nhận'))]));
-    if(ok==true) await run(() async { await action(); await load(); });
+
+  Future<void> _subject(Map<String, dynamic> c, [Map<String, dynamic>? item]) async {
+    final existing = asList(c['subjects']).map((s) => s['subjectId']).toSet();
+    final choices = _subjects.where((s) => item == null ? !existing.contains(s.id) : s.id == item['subjectId']).toList();
+    if (choices.isEmpty) {
+      showSnack(context, 'Không còn môn học phù hợp để thêm.', error: true);
+      return;
+    }
+    final v = await showFormSheet(context,
+      title: item == null ? 'Thêm môn vào chương trình' : 'Sửa môn trong chương trình',
+      fields: [
+        FieldSpec('subject', 'Môn học', kind: FieldKind.dropdown, initial: item?['subjectId'],
+          enabled: item == null, options: [for (final s in choices) Opt(s.id, '${s.name} (${s.credits} TC)')]),
+        FieldSpec('year', 'Năm đào tạo', kind: FieldKind.integer, initial: item?['yearLevel'] ?? 1, min: 1),
+        FieldSpec('required', 'Loại môn', kind: FieldKind.dropdown, initial: item?['isRequired'] ?? true,
+          options: const [Opt(true, 'Bắt buộc'), Opt(false, 'Tự chọn')]),
+      ],
+    );
+    if (v == null || !mounted) return;
+    await _save(() => _api.put('$_base/${c['id']}/subjects/${v['subject']}', body: {'yearLevel': v['year'], 'isRequired': v['required']}));
   }
-  Future<void> assign(Map<String,dynamic> c) async {
-    final v=await ask('Gán chương trình (không thể đổi lại)',['ID sinh viên'],['']); if(v==null)return;
-    await run(() async { await api.put('$base/${c['id']}/students/${positive(v[0])}'); if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Đã gán chương trình'))); await load(); });
+
+  Future<void> _confirm(String title, String message, Future<dynamic> Function() action) async {
+    final ok = await confirmDialog(context, title, message, okText: 'Xác nhận');
+    if (ok && mounted) await _save(action);
   }
+
+  Future<void> _assign(Map<String, dynamic> c) async {
+    final student = await Navigator.push<StudentRow>(context, MaterialPageRoute(
+      builder: (_) => StudentSelectScreen(majorId: (c['majorId'] as num).toInt(), onlyUnassigned: true),
+    ));
+    if (student == null || !mounted) return;
+    await _confirm(
+      'Gán chương trình đào tạo',
+      'Gán ${student.fullName} vào phiên bản ${c['version']}? Chỉ sinh viên chưa có lịch sử đăng ký và chưa được gán chương trình mới đủ điều kiện. Không thể đổi lại qua chức năng này.',
+      () => _api.put('$_base/${c['id']}/students/${student.id}'),
+    );
+  }
+
+  Widget _card(Map<String, dynamic> c) {
+    final list = asList(c['subjects']);
+    final total = list.fold<int>(0, (sum, m) => sum + ((m['credits'] as num?)?.toInt() ?? 0));
+    final required = list.where((m) => m['isRequired'] == true).fold<int>(0, (sum, m) => sum + ((m['credits'] as num?)?.toInt() ?? 0));
+    final target = (c['requiredCredits'] as num?)?.toInt() ?? 0;
+    final published = c['isPublished'] == true;
+    final archived = c['isArchived'] == true;
+    final draft = !published && !archived;
+    final valid = target > 0 && list.isNotEmpty && total >= target && required <= target &&
+        list.every((m) => ((m['credits'] as num?) ?? 0) > 0 && ((m['yearLevel'] as num?) ?? 0) > 0);
+    return Card(child: ExpansionTile(
+      key: ValueKey(c['id']),
+      title: Text('${c['version']} — ${_majorName(c['majorId'])}'),
+      subtitle: Text('${archived ? "Lưu trữ" : published ? "Đã công bố" : "Bản nháp"} • $target TC • GPA ${c['minimumGraduationGpa']}'),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        Align(alignment: Alignment.centerLeft, child: Text('Tổng danh mục: $total TC · Bắt buộc: $required TC · Tự chọn: ${total - required} TC')),
+        if (draft && !valid) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Chưa thể công bố: kiểm tra tổng tín chỉ và số tín chỉ bắt buộc.')),
+        const Divider(),
+        for (final m in list)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(_subjectName(m['subjectId'])),
+            subtitle: Text('${m['credits']} TC • Năm ${m['yearLevel']} • ${m['isRequired'] == true ? "Bắt buộc" : "Tự chọn"}'),
+            trailing: draft ? Wrap(children: [
+              IconButton(tooltip: 'Sửa môn', onPressed: _busy ? null : () => _subject(c, m), icon: const Icon(Icons.edit_outlined)),
+              IconButton(tooltip: 'Xóa môn', onPressed: _busy ? null : () => _confirm('Xóa môn', 'Xóa ${_subjectName(m['subjectId'])} khỏi bản nháp?', () => _api.delete('$_base/${c['id']}/subjects/${m['subjectId']}')), icon: const Icon(Icons.delete_outline)),
+            ]) : null,
+          ),
+        if (list.isEmpty) const Text('Chưa có môn học.'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (draft) ...[
+            OutlinedButton(onPressed: _busy ? null : () => _policy(c), child: const Text('Chính sách')),
+            OutlinedButton(onPressed: _busy ? null : () => _subject(c), child: const Text('Thêm môn')),
+            FilledButton(onPressed: _busy || !valid ? null : () => _confirm('Công bố chương trình', 'Phiên bản sẽ được khóa chỉnh sửa sau khi công bố.', () => _api.post('$_base/${c['id']}/publish')), child: const Text('Công bố')),
+          ] else if (!archived) ...[
+            FilledButton(onPressed: _busy ? null : () => _assign(c), child: const Text('Gán sinh viên')),
+            OutlinedButton(onPressed: _busy ? null : () => _confirm('Lưu trữ phiên bản', 'Phiên bản không nhận sinh viên mới. Sinh viên đã gán vẫn tiếp tục theo chương trình này.', () => _api.post('$_base/${c['id']}/archive')), child: const Text('Lưu trữ')),
+          ],
+        ]),
+      ],
+    ));
+  }
+
   @override
-  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Chương trình đào tạo'),actions:[IconButton(onPressed:busy?null:()=>run(load),icon:const Icon(Icons.refresh))]),body:ListView(padding:const EdgeInsets.all(16),children:[
-    if(busy) const LinearProgressIndicator(), if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-    FilledButton(onPressed:busy||majors.isEmpty?null:create,child:const Text('Tạo phiên bản')),
-    for(final c in rows) Card(child:ExpansionTile(key:ValueKey(c['id']),title:Text('${c['version']} — ${name(majors,c['majorId'])}'),subtitle:Text('${c['isArchived']==true?'Lưu trữ':c['isPublished']==true?'Đã công bố':'Bản nháp'} | ${c['requiredCredits']} tín chỉ | GPA ${c['minimumGraduationGpa']}'),children:[
-      for(final s in asList(c['subjects'])) ListTile(title:Text(name(subjects,s['subjectId'])),subtitle:Text('${s['credits']} tín chỉ • Năm ${s['yearLevel']} • ${s['isRequired']==true?'Bắt buộc':'Tự chọn'}'),trailing:c['isPublished']==true||c['isArchived']==true?null:Wrap(children:[IconButton(onPressed:busy?null:()=>subject(c,s),icon:const Icon(Icons.edit)),IconButton(onPressed:busy?null:()=>confirm('Xóa môn khỏi chương trình?',() async {await api.delete('$base/${c['id']}/subjects/${s['subjectId']}');}),icon:const Icon(Icons.delete))])),
-      Wrap(spacing:8,runSpacing:8,children:[if(c['isPublished']!=true&&c['isArchived']!=true)...[OutlinedButton(onPressed:busy?null:()=>policy(c),child:const Text('Chính sách')),OutlinedButton(onPressed:busy?null:()=>subject(c),child:const Text('Thêm môn')),FilledButton(onPressed:busy?null:()=>confirm('Công bố và khóa chỉnh sửa?',() async {await api.post('$base/${c['id']}/publish');}),child:const Text('Công bố'))] else if(c['isArchived']!=true)...[FilledButton(onPressed:busy?null:()=>assign(c),child:const Text('Gán sinh viên')),OutlinedButton(onPressed:busy?null:()=>confirm('Lưu trữ phiên bản?',() async {await api.post('$base/${c['id']}/archive');}),child:const Text('Lưu trữ'))]])
-    ]))
-  ]));
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Chương trình đào tạo'), actions: [
+      IconButton(tooltip: 'Làm mới', onPressed: _busy ? null : () => _run(_load), icon: const Icon(Icons.refresh)),
+    ]),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('Cấu hình chính sách ngành → Tạo phiên bản → Công bố → Gán sinh viên.'),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton.icon(onPressed: _busy || _majors.isEmpty ? null : _create, icon: const Icon(Icons.add), label: const Text('Tạo phiên bản')),
+        OutlinedButton(onPressed: _busy ? null : () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const GraduationPolicyScreen()));
+          if (mounted) await _run(_load);
+        }, child: const Text('Chính sách ngành')),
+      ]),
+      if (_busy) const LinearProgressIndicator(),
+      if (_error != null) Text(_error == 'Configure graduation policy first.' ? 'Hãy cấu hình GPA và phân loại toàn bộ môn học của ngành trước.' : _error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (!_busy && _rows.isEmpty && _error == null) const Padding(padding: EdgeInsets.all(20), child: Text('Chưa có chương trình đào tạo.')),
+      for (final c in _rows) _card(c),
+    ]),
+  );
 }

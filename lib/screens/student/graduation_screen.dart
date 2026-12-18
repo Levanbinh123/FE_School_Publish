@@ -37,11 +37,12 @@ class _GraduationScreenState extends State<GraduationScreen> {
           Text(data?['isGraduated'] == true ? 'Đã tốt nghiệp' : 'Chưa được công nhận tốt nghiệp', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 16),
           Text('Sinh viên: ${data?["fullName"] ?? ""}'),
+          Text('Chương trình đào tạo: ${data?['curriculumVersion'] ?? "Chưa gán phiên bản"}'),
           Text('Tín chỉ yêu cầu: ${data?["requiredCredits"] ?? "—"}'),
           if (data?['record'] is Map) ...[
             Text('Tín chỉ tích lũy: ${data!['record']['passedCredits']}'),
             Text('Tín chỉ thuộc chương trình: ${data!['record']['curriculumPassedCredits']}'),
-            Text('GPA tốt nghiệp: ${data!['record']['gpa']}'),
+            Text('GPA tốt nghiệp: ${data!['record']['gpa']} / yêu cầu ${data!['record']['minimumGpa']}'),
             Text('Ngày phê duyệt (UTC): ${data!['record']['approvedAt']}'),
           ] else if (data?['isGraduated'] == true)
             const Text('Chưa có hồ sơ tốt nghiệp lưu tại thời điểm phê duyệt.'),

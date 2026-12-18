@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../business_screen.dart';
+
 import 'academic_catalog_screen.dart';
 import 'academic_report_screen.dart';
 import 'catalog_screens.dart';
@@ -93,12 +95,12 @@ class ManageScreen extends StatelessWidget {
 
           // ==================== LỚP HỌC ====================
           if (isAdmin) ...[
-            // tile(
-            //   Icons.class_outlined,
-            //   'Lớp',
-            //   'Quản lý lớp và danh sách lớp học phần',
-            //   const ClassesScreen(),
-            // ),
+            tile(
+              Icons.class_outlined,
+              'Lớp / phòng học',
+              'Tạo lớp, sửa tên và xem các lớp học phần',
+              const ClassesScreen(),
+            ),
 
             tile(
               Icons.calendar_view_week_outlined,
@@ -155,6 +157,16 @@ class ManageScreen extends StatelessWidget {
               ),
             ),
           ],
+
+          header('Nghiệp vụ'),
+          tile(
+            Icons.fact_check_outlined,
+            'Nghiệp vụ bổ sung',
+            isAdmin
+                ? 'Chương trình đào tạo, sửa điểm và xét tốt nghiệp'
+                : 'Hoàn tiền học phí và đối soát tài chính',
+            BusinessScreen(role: isAdmin ? 'Admin' : 'Accountant'),
+          ),
 
           // ==================== BÁO CÁO ====================
           if (isAdmin) ...[

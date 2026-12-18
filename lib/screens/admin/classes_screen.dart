@@ -16,8 +16,15 @@ class ClassesScreen extends StatelessWidget {
   Future<bool?> _form(BuildContext context, {ClassItem? c}) async {
     final v = await showFormSheet(
       context,
-      title: c == null ? 'Thêm lớp' : 'Sửa lớp',
-      fields: [FieldSpec('name', 'Tên lớp', initial: c?.name)],
+      title: c == null ? 'Tạo lớp / phòng học' : 'Sửa tên lớp / phòng học',
+      fields: [
+        FieldSpec(
+          'name',
+          'Tên lớp / phòng học',
+          initial: c?.name,
+          hint: 'VD: P.101',
+        ),
+      ],
     );
 
     if (v == null || !context.mounted) return false;
@@ -33,12 +40,12 @@ class ClassesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CrudListScreen<ClassItem>(
-    title: 'Lớp',
+    title: 'Lớp / phòng học',
+    emptyText: 'Chưa có lớp / phòng học. Nhấn Thêm để tạo lớp.',
     load: SchoolApi.instance.classes,
     searchText: (c) => c.name,
     rowOf: (c) => RowView(
       c.name,
-      subtitle: '${c.sessionCount} lớp học phần',
       icon: Icons.class_,
     ),
     onAdd: (c) => _form(c),
@@ -130,7 +137,8 @@ class ClassSessionsScreen extends StatelessWidget {
     if (subjects.isEmpty || sessions.isEmpty || classes.isEmpty) {
       showSnack(
         context,
-        'Cần có ít nhất 1 lớp, 1 môn học và 1 học kỳ trước khi mở lớp học phần.',
+        'Cần tạo ít nhất 1 lớp / phòng học, 1 môn học và 1 học kỳ. '
+        'Tạo lớp tại Quản lý → Lớp / phòng học.',
         error: true,
       );
       return false;

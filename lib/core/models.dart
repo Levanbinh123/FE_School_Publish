@@ -626,6 +626,9 @@ class StudentRow {
   final String fullName;
   final String? keyId;
   final String? majorName;
+  final int majorId;
+  final int? curriculumId;
+  final int? status;
   final int yearLevel;
   final DateTime dob;
 
@@ -636,6 +639,9 @@ class StudentRow {
           : '${j['firstName'] ?? ''} ${j['lastName'] ?? ''}'.trim(),
       keyId = j['keyId'] as String?,
       majorName = j['majorName'] as String?,
+      majorId = _i(j['majorId']),
+      curriculumId = j['curriculumId'] == null ? null : _i(j['curriculumId']),
+      status = j['status'] == null ? null : _i(j['status']),
       yearLevel = _i(j['yearLevel']),
       dob = _date(j['dob']);
 }
@@ -700,11 +706,15 @@ class MajorItem {
   final int id;
   final String name;
   final int requiredCredits;
+  final double? minimumGraduationGpa;
 
   MajorItem.fromJson(Map<String, dynamic> j)
     : id = _i(j['id']),
       name = (j['name'] ?? '') as String,
-      requiredCredits = _i(j['requiredCredits']);
+      requiredCredits = _i(j['requiredCredits']),
+      minimumGraduationGpa = j['minimumGraduationGpa'] == null
+          ? null
+          : _d(j['minimumGraduationGpa']);
 }
 
 class MajorSubjectItem {
@@ -713,13 +723,15 @@ class MajorSubjectItem {
   final int subjectId;
   final String subjectName;
   final int yearLevel;
+  final bool? isRequired;
 
   MajorSubjectItem.fromJson(Map<String, dynamic> j)
     : majorId = _i(j['majorId']),
       majorName = (j['majorName'] ?? '') as String,
       subjectId = _i(j['subjectId']),
       subjectName = (j['subjectName'] ?? '') as String,
-      yearLevel = _i(j['yearLevel']);
+      yearLevel = _i(j['yearLevel']),
+      isRequired = j['isRequired'] as bool?;
 }
 
 class ClassItem {
