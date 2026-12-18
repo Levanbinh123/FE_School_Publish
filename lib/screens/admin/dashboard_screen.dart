@@ -1,589 +1,430 @@
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart'
+    show Excel, TextCellValue, IntCellValue, DoubleCellValue;
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/models.dart';
 import '../../core/school_api.dart';
 import '../../widgets/common.dart';
 
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key, this.loader, this.saveExcel});
 
-  static const Color primary = Color(0xFF3B3B3B);
-  static const Color background = Color(0xFFF7F7F7);
-  static const Color textColor = Color(0xFF1F1F1F);
-  static const Color secondaryText = Color(0xFF696969);
-  static const Color borderColor = Color(0xFFEAEAEA);
+  // Optional dependencies for testing; the production screen uses real services.
+  final Future<DashboardData> Function()? loader;
+  final Future<void> Function(Uint8List bytes, String name)? saveExcel;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  static const _background = Color(0xFFF6F7F8);
+  static const _ink = Color(0xFF202124);
+  static const _muted = Color(0xFF686B70);
+  static const _line = Color(0xFFE4E5E7);
+  static const _dark = Color(0xFF323438);
+  static const _green = Color(0xFF416653);
+  static final _number = NumberFormat.decimalPattern('vi_VN');
+  static final _percent = NumberFormat('0.0', 'vi_VN');
+
+  bool _exporting = false;
+
+  String _value(_Metric m) => m.unit == 'đ'
+      ? fmtMoney(m.value.toDouble())
+      : _number.format(m.value);
+
+  String _share(num value, num? total) {
+    if (total == null || total <= 0) return '—';
+    return '${_percent.format(value / total * 100)}%';
+  }
+
+  List<_Group> _groups(DashboardData d) => [
+    _Group(
+      'Học phí',
+      Icons.receipt_long_outlined,
+      [
+        _Metric('Tổng số khoản phí', d.totalFees, 'khoản'),
+        _Metric('Đã thanh toán', d.paidFees, 'khoản', d.totalFees),
+        _Metric('Chưa có trạng thái Paid', d.unpaidFees, 'khoản', d.totalFees),
+        _Metric('Tổng số tiền theo hệ thống', d.expectedAmount, 'đ'),
+        _Metric('Số tiền đã thanh toán', d.paidAmount, 'đ', d.expectedAmount),
+        _Metric('Tiền đang giữ (Held)', d.heldAmount, 'đ', d.paidAmount),
+        _Metric('Tiền đã chuyển (Transferred)', d.transferredAmount, 'đ', d.paidAmount),
+      ],
+      note: 'Tổng khoản phí và khoản chưa Paid theo số liệu API có thể bao gồm khoản đã hủy; không phải toàn bộ là công nợ phải thu.',
+    ),
+    _Group(
+      'Sinh viên và giảng viên',
+      Icons.groups_outlined,
+      [
+        _Metric('Tổng sinh viên', d.totalStudents, 'người'),
+        _Metric('Đang học', d.studyingStudents, 'người', d.totalStudents),
+        _Metric('Bảo lưu', d.onLeaveStudents, 'người', d.totalStudents),
+        _Metric('Đình chỉ', d.suspendedStudents, 'người', d.totalStudents),
+        _Metric('Thôi học', d.droppedOutStudents, 'người', d.totalStudents),
+        _Metric('Đã tốt nghiệp', d.graduatedStudents, 'người', d.totalStudents),
+        _Metric('Tổng giảng viên', d.totalTeachers, 'người'),
+      ],
+    ),
+    _Group(
+      'Lớp học phần',
+      Icons.class_outlined,
+      [
+        _Metric('Tổng lớp học phần', d.totalClasses, 'lớp'),
+        _Metric('Dự kiến', d.plannedClasses, 'lớp', d.totalClasses),
+        _Metric('Giai đoạn đăng ký / thanh toán', d.registrationClasses, 'lớp', d.totalClasses),
+        _Metric('Đã xác nhận', d.confirmedClasses, 'lớp', d.totalClasses),
+        _Metric('Đang học', d.inProgressClasses, 'lớp', d.totalClasses),
+        _Metric('Đã hoàn thành', d.completedClasses, 'lớp', d.totalClasses),
+        _Metric('Đã hủy', d.cancelledClasses, 'lớp', d.totalClasses),
+      ],
+    ),
+    _Group(
+      'Học kỳ',
+      Icons.calendar_month_outlined,
+      [
+        _Metric('Tổng học kỳ', d.totalSessions, 'học kỳ'),
+        _Metric('Đang hoạt động', d.activeSessions, 'học kỳ', d.totalSessions),
+        _Metric('Đã hoàn thành', d.completedSessions, 'học kỳ', d.totalSessions),
+      ],
+    ),
+  ];
+
+  // Export the very same metrics used by the dashboard; preserve numeric types.
+  Future<void> _exportExcel(DashboardData data, List<_Group> groups) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final excel = Excel.createExcel();
+      final sheet = excel['Sheet1'];
+      sheet.appendRow([TextCellValue('TỔNG QUAN HỆ THỐNG ĐÀO TẠO')]);
+      sheet.appendRow([
+        TextCellValue('Thời điểm cập nhật dữ liệu'),
+        TextCellValue(fmtDateTime(data.generatedAt)),
+      ]);
+      sheet.appendRow([
+        TextCellValue('Phạm vi'),
+        TextCellValue('Toàn hệ thống (theo API dashboard)'),
+      ]);
+      sheet.appendRow([]);
+      sheet.appendRow([
+        TextCellValue('Nhóm'),
+        TextCellValue('Chỉ tiêu'),
+        TextCellValue('Giá trị'),
+        TextCellValue('Đơn vị'),
+        TextCellValue('Tỷ lệ (%)'),
+      ]);
+
+      for (final group in groups) {
+        for (final metric in group.metrics) {
+          final base = metric.total;
+          final num value = metric.value;
+          sheet.appendRow([
+            TextCellValue(group.title),
+            TextCellValue(metric.label),
+            value is int ? IntCellValue(value) : DoubleCellValue(value.toDouble()),
+            TextCellValue(metric.unit),
+            base != null && base > 0
+                ? DoubleCellValue(value / base * 100)
+                : TextCellValue('—'),
+          ]);
+        }
+      }
+      sheet.appendRow([]);
+      for (final group in groups) {
+        if (group.note != null) {
+          sheet.appendRow([
+            TextCellValue('Lưu ý: ${group.title}'),
+            TextCellValue(group.note!),
+          ]);
+        }
+      }
+
+      final bytes = excel.encode();
+      if (bytes == null) throw StateError('Không thể tạo nội dung Excel.');
+      final name = 'TongQuan_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}';
+      final content = Uint8List.fromList(bytes);
+      final save = widget.saveExcel;
+      if (save != null) {
+        await save(content, name);
+      } else {
+        await FileSaver.instance.saveFile(
+          name: name,
+          bytes: content,
+          fileExtension: 'xlsx',
+          mimeType: MimeType.microsoftExcel,
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã xuất báo cáo tổng quan Excel.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể xuất Excel: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return AsyncBody<DashboardData>(
-      load: SchoolApi.instance.dashboard,
-      builder: (context, d, reload) {
-        final collected = d.expectedAmount > 0
-            ? (d.paidAmount / d.expectedAmount).clamp(0.0, 1.0)
-            : 0.0;
-
+      load: widget.loader ?? SchoolApi.instance.dashboard,
+      builder: (context, data, reload) {
+        final groups = _groups(data);
         return Container(
-          color: background,
-          child: RefreshIndicator(
-            onRefresh: reload,
-            color: primary,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(18),
-              children: [
-                // HEADER
-                _buildHeader(reload),
+          color: _background,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 1050;
+              final half = constraints.maxWidth >= 650;
+              final padding = wide ? 24.0 : 14.0;
+              final contentWidth = constraints.maxWidth - padding * 2;
+              final columns = wide ? 4 : (half ? 2 : 1);
+              final cardWidth = (contentWidth - (columns - 1) * 12) / columns;
+              final panelWidth = wide ? (contentWidth - 16) / 2 : contentWidth;
 
-                const SizedBox(height: 22),
-
-                // TỔNG QUAN HỌC PHÍ
-                _buildTuitionCard(
-                  paidAmount: d.paidAmount,
-                  expectedAmount: d.expectedAmount,
-                  collected: collected,
-                ),
-
-                const SizedBox(height: 25),
-
-                // HỌC PHÍ
-                _buildSectionTitle(
-                  icon: Icons.account_balance_wallet_outlined,
-                  title: 'Quản lý học phí',
-                  subtitle: 'Tình hình thu và xử lý học phí',
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildStatGrid(
-                  context,
-                  items: [
-                    _StatData(
-                      title: 'Tổng khoản phí',
-                      value: '${d.totalFees}',
-                      icon: Icons.receipt_long_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đã thanh toán',
-                      value: '${d.paidFees}',
-                      icon: Icons.check_circle_outline,
-                    ),
-                    _StatData(
-                      title: 'Chưa thanh toán',
-                      value: '${d.unpaidFees}',
-                      icon: Icons.pending_actions_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đang giữ',
-                      value: fmtMoney(d.heldAmount),
-                      icon: Icons.lock_clock_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đã chuyển',
-                      value: fmtMoney(d.transferredAmount),
-                      icon: Icons.send_outlined,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 25),
-
-                // SINH VIÊN VÀ GIÁO VIÊN
-                _buildSectionTitle(
-                  icon: Icons.groups_outlined,
-                  title: 'Sinh viên và giáo viên',
-                  subtitle: 'Thống kê tình trạng học tập và nhân sự',
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildStatGrid(
-                  context,
-                  items: [
-                    _StatData(
-                      title: 'Tổng sinh viên',
-                      value: '${d.totalStudents}',
-                      icon: Icons.groups_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đang học',
-                      value: '${d.studyingStudents}',
-                      icon: Icons.school_outlined,
-                    ),
-                    _StatData(
-                      title: 'Bảo lưu',
-                      value: '${d.onLeaveStudents}',
-                      icon: Icons.pause_circle_outline,
-                    ),
-                    _StatData(
-                      title: 'Đình chỉ',
-                      value: '${d.suspendedStudents}',
-                      icon: Icons.block_outlined,
-                    ),
-                    _StatData(
-                      title: 'Thôi học',
-                      value: '${d.droppedOutStudents}',
-                      icon: Icons.logout_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đã tốt nghiệp',
-                      value: '${d.graduatedStudents}',
-                      icon: Icons.workspace_premium_outlined,
-                    ),
-                    _StatData(
-                      title: 'Giáo viên',
-                      value: '${d.totalTeachers}',
-                      icon: Icons.person_outline,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 25),
-
-                // LỚP HỌC PHẦN
-                _buildSectionTitle(
-                  icon: Icons.class_outlined,
-                  title: 'Lớp học phần',
-                  subtitle: 'Theo dõi trạng thái các lớp học phần',
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildStatGrid(
-                  context,
-                  items: [
-                    _StatData(
-                      title: 'Tổng số lớp',
-                      value: '${d.totalClasses}',
-                      icon: Icons.class_outlined,
-                    ),
-                    _StatData(
-                      title: 'Dự kiến',
-                      value: '${d.plannedClasses}',
-                      icon: Icons.edit_calendar_outlined,
-                    ),
-                    _StatData(
-                      title: 'Mở đăng ký',
-                      value: '${d.registrationClasses}',
-                      icon: Icons.app_registration_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đã xác nhận',
-                      value: '${d.confirmedClasses}',
-                      icon: Icons.verified_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đang diễn ra',
-                      value: '${d.inProgressClasses}',
-                      icon: Icons.play_circle_outline,
-                    ),
-                    _StatData(
-                      title: 'Đã kết thúc',
-                      value: '${d.completedClasses}',
-                      icon: Icons.done_all_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đã huỷ',
-                      value: '${d.cancelledClasses}',
-                      icon: Icons.cancel_outlined,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 25),
-
-                // HỌC KỲ
-                _buildSectionTitle(
-                  icon: Icons.date_range_outlined,
-                  title: 'Học kỳ',
-                  subtitle: 'Tình hình tổ chức các học kỳ',
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildStatGrid(
-                  context,
-                  items: [
-                    _StatData(
-                      title: 'Tổng học kỳ',
-                      value: '${d.totalSessions}',
-                      icon: Icons.calendar_month_outlined,
-                    ),
-                    _StatData(
-                      title: 'Đang diễn ra',
-                      value: '${d.activeSessions}',
-                      icon: Icons.play_circle_outline,
-                    ),
-                    _StatData(
-                      title: 'Đã kết thúc',
-                      value: '${d.completedSessions}',
-                      icon: Icons.done_all_outlined,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 25),
-
-                // THỜI GIAN CẬP NHẬT
-                _buildUpdateTime(d.generatedAt),
-
-                const SizedBox(height: 20),
-              ],
-            ),
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.all(padding),
+                children: [
+                  _header(data, groups, reload),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      SizedBox(width: cardWidth, child: _kpi(
+                        'Sinh viên', _number.format(data.totalStudents),
+                        Icons.groups_outlined,
+                        '${_number.format(data.studyingStudents)} đang học',
+                      )),
+                      SizedBox(width: cardWidth, child: _kpi(
+                        'Giảng viên', _number.format(data.totalTeachers),
+                        Icons.person_outline,
+                        'Tổng số giảng viên',
+                      )),
+                      SizedBox(width: cardWidth, child: _kpi(
+                        'Lớp học phần', _number.format(data.totalClasses),
+                        Icons.class_outlined,
+                        '${_number.format(data.inProgressClasses)} đang học',
+                      )),
+                      SizedBox(width: cardWidth, child: _kpi(
+                        'Học phí đã thanh toán', fmtMoney(data.paidAmount),
+                        Icons.account_balance_wallet_outlined,
+                        '${_share(data.paidAmount, data.expectedAmount)} so với tổng số tiền',
+                        highlighted: true,
+                      )),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _tuitionProgress(data),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: [
+                      for (final group in groups)
+                        SizedBox(width: panelWidth, child: _table(group)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text('Cập nhật lúc ${fmtDateTime(data.generatedAt)}',
+                    style: const TextStyle(fontSize: 12, color: _muted)),
+                ],
+              );
+            },
           ),
         );
       },
     );
   }
 
-  // ============================================================
-  // HEADER
-  // ============================================================
-
-  Widget _buildHeader(VoidCallback reload) {
-    return Row(
+  Widget _header(DashboardData data, List<_Group> groups, Future<void> Function() reload) {
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      runSpacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text(
-                'Tổng quan hệ thống',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Theo dõi tình hình hoạt động của nhà trường',
-                style: TextStyle(fontSize: 13, color: secondaryText),
-              ),
-            ],
-          ),
-        ),
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          child: IconButton(
-            tooltip: 'Tải lại dữ liệu',
-            onPressed: reload,
-            icon: const Icon(Icons.refresh_rounded, color: primary),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ============================================================
-  // TUITION OVERVIEW
-  // ============================================================
-
-  Widget _buildTuitionCard({
-    required double paidAmount,
-    required double expectedAmount,
-    required double collected,
-  }) {
-    final percent = (collected * 100).toStringAsFixed(1);
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF3B3B3B),
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(
-                  Icons.account_balance_wallet_outlined,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Text(
-                  'Tổng quan thu học phí',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '$percent%',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 23),
-
-          const Text(
-            'Số tiền đã thu',
-            style: TextStyle(color: Color(0xFFE4E4E4), fontSize: 13),
-          ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            fmtMoney(paidAmount),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: collected,
-              minHeight: 8,
-              backgroundColor: Colors.white.withValues(alpha: 0.22),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFE6E6E6),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 13),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Tiến độ thu học phí',
-                style: TextStyle(color: Color(0xFFE4E4E4), fontSize: 12),
-              ),
-              Flexible(
-                child: Text(
-                  'Dự kiến: ${fmtMoney(expectedAmount)}',
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // SECTION TITLE
-  // ============================================================
-
-  Widget _buildSectionTitle({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: const Color(0xFFEFEFEF),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: primary, size: 20),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                style: const TextStyle(fontSize: 12, color: secondaryText),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ============================================================
-  // RESPONSIVE STAT GRID
-  // ============================================================
-
-  Widget _buildStatGrid(
-    BuildContext context, {
-    required List<_StatData> items,
-  }) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-
-        final columns = width >= 1100
-            ? 4
-            : width >= 650
-            ? 3
-            : width >= 390
-            ? 2
-            : 1;
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: items.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 105,
-          ),
-          itemBuilder: (context, index) {
-            return _buildStatCard(items[index]);
-          },
-        );
-      },
-    );
-  }
-
-  // ============================================================
-  // STAT CARD
-  // ============================================================
-
-  Widget _buildStatCard(_StatData item) {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 31,
-                height: 31,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F1F1),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(item.icon, color: primary, size: 18),
-              ),
-            ],
-          ),
-
-          Text(
-            item.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: textColor,
-            ),
-          ),
-
-          Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: secondaryText,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // UPDATE TIME
-  // ============================================================
-
-  Widget _buildUpdateTime(DateTime generatedAt) {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.update_outlined, size: 15, color: secondaryText),
-            const SizedBox(width: 7),
-            Text(
-              'Cập nhật lúc ${fmtDateTime(generatedAt)}',
-              style: const TextStyle(fontSize: 12, color: secondaryText),
+            Text('Tổng quan hệ thống',
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: _ink)),
+            SizedBox(height: 5),
+            Text('Thống kê toàn hệ thống đào tạo',
+              style: TextStyle(fontSize: 13, color: _muted)),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _exporting ? null : () async { await reload(); },
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Tải lại'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _dark, foregroundColor: Colors.white),
+              onPressed: _exporting ? null : () => _exportExcel(data, groups),
+              icon: _exporting
+                  ? const SizedBox(width: 16, height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.download_outlined, size: 18),
+              label: Text(_exporting ? 'Đang xuất…' : 'Xuất Excel'),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _kpi(String label, String value, IconData icon, String detail, {bool highlighted = false}) {
+    final fg = highlighted ? Colors.white : _ink;
+    final muted = highlighted ? const Color(0xFFD5D7D9) : _muted;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 124),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: highlighted ? _dark : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: highlighted ? _dark : _line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 13))),
+          Icon(icon, color: muted, size: 20),
+        ]),
+        const SizedBox(height: 12),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+          child: Text(value, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: fg))),
+        const SizedBox(height: 8),
+        Text(detail, style: TextStyle(color: muted, fontSize: 12)),
+      ]),
+    );
+  }
+
+  Widget _tuitionProgress(DashboardData d) {
+    final progress = d.expectedAmount <= 0
+        ? 0.0
+        : (d.paidAmount / d.expectedAmount).clamp(0.0, 1.0).toDouble();
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: _panelDecoration(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('Tỷ lệ thanh toán học phí',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink))),
+          Text(_share(d.paidAmount, d.expectedAmount),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _green)),
+        ]),
+        const SizedBox(height: 12),
+        ClipRRect(borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(value: progress, minHeight: 9,
+            color: _green, backgroundColor: const Color(0xFFE7EBE8))),
+        const SizedBox(height: 12),
+        Wrap(spacing: 18, runSpacing: 6, children: [
+          Text('Đã thanh toán: ${fmtMoney(d.paidAmount)}',
+            style: const TextStyle(color: _ink, fontWeight: FontWeight.w600)),
+          Text('Tổng số tiền: ${fmtMoney(d.expectedAmount)}',
+            style: const TextStyle(color: _muted)),
+        ]),
+      ]),
+    );
+  }
+
+  BoxDecoration _panelDecoration() => BoxDecoration(
+    color: Colors.white,
+    border: Border.all(color: _line),
+    borderRadius: BorderRadius.circular(12),
+  );
+
+  Widget _table(_Group group) {
+    return Container(
+      decoration: _panelDecoration(),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: Row(children: [
+            Icon(group.icon, size: 20, color: _dark),
+            const SizedBox(width: 9),
+            Expanded(child: Text(group.title,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink))),
+          ]),
+        ),
+        Table(
+          columnWidths: const {
+            0: FlexColumnWidth(2.4),
+            1: FlexColumnWidth(1.65),
+            2: FlexColumnWidth(1),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          border: const TableBorder(horizontalInside: BorderSide(color: _line)),
+          children: [
+            TableRow(
+              decoration: const BoxDecoration(color: Color(0xFFF0F1F2)),
+              children: [
+                _cell('Chỉ tiêu', header: true),
+                _cell('Giá trị', numeric: true, header: true),
+                _cell('Tỷ lệ', numeric: true, header: true),
+              ],
+            ),
+            for (var i = 0; i < group.metrics.length; i++)
+              TableRow(
+                decoration: BoxDecoration(color: i.isEven ? Colors.white : const Color(0xFFFAFAFA)),
+                children: [
+                  _cell(group.metrics[i].label),
+                  _cell(_value(group.metrics[i]), numeric: true, emphasized: true),
+                  _cell(_share(group.metrics[i].value, group.metrics[i].total), numeric: true),
+                ],
+              ),
+          ],
+        ),
+        if (group.note != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(group.note!, style: const TextStyle(color: _muted, fontSize: 11, height: 1.4)),
+          ),
+      ]),
+    );
+  }
+
+  Widget _cell(String value, {bool numeric = false, bool header = false, bool emphasized = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      child: Text(value,
+        textAlign: numeric ? TextAlign.right : TextAlign.left,
+        style: TextStyle(
+          fontSize: header ? 12 : 13,
+          color: header ? _muted : _ink,
+          fontWeight: header || emphasized ? FontWeight.w600 : FontWeight.w400,
         ),
       ),
     );
   }
 }
 
-// ============================================================
-// STAT DATA
-// ============================================================
+class _Metric {
+  final String label;
+  final num value;
+  final String unit;
+  final num? total;
+  const _Metric(this.label, this.value, this.unit, [this.total]);
+}
 
-class _StatData {
+class _Group {
   final String title;
-  final String value;
   final IconData icon;
-
-  const _StatData({
-    required this.title,
-    required this.value,
-    required this.icon,
-  });
+  final List<_Metric> metrics;
+  final String? note;
+  const _Group(this.title, this.icon, this.metrics, {this.note});
 }
