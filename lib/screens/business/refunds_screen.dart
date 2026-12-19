@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
+import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/form_sheet.dart';
 
@@ -68,22 +69,24 @@ class _RefundsScreenState extends State<RefundsScreen> {
 
   Future<void> _confirm(Map<String, dynamic> r) async {
     if (_busy || _history) return;
+    setState(() => _busy = true);
     final v = await showFormSheet(
       context,
       title: 'Xác nhận đã hoàn tiền',
       note:
-          'Chỉ xác nhận khi đã chuyển hoàn thực tế ${_money(r['amount'])}. Chức năng này ghi nhận hoàn tiền, không tự chuyển tiền qua ngân hàng.',
+          'Kiểm tra với người xử lý khác và sao kê để tránh chuyển hoàn trùng. Chỉ xác nhận khi đã hoàn thực tế ${_money(r['amount'])}. Hệ thống không tự chuyển tiền.',
       submitText: 'Ghi nhận hoàn tiền',
       fields: const [FieldSpec('reference', 'Mã chứng từ hoàn tiền thực tế')],
       validate: (v) => (v['reference'] as String).length > 100
           ? 'Mã giao dịch tối đa 100 ký tự.'
           : null,
     );
-    if (v == null || !mounted) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    if (!mounted) return;
+    if (v == null) {
+      setState(() => _busy = false);
+      return;
+    }
+    setState(() => _error = null);
     try {
       await ApiClient.instance.post(
         '$_base/${r['provider']}/${r['feeId']}/${r['id']}/confirm',
@@ -91,13 +94,30 @@ class _RefundsScreenState extends State<RefundsScreen> {
       );
       if (!mounted) return;
       showSnack(context, 'Đã ghi nhận giao dịch hoàn tiền.');
-      setState(() => _rows = []);
-      await _fetch();
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
+      // Do not leave a stale pending row after another admin has confirmed.
+      if (mounted) {
+        setState(() => _rows = []);
+        try {
+          await _fetch();
+        } catch (e) {
+          if (mounted)
+            setState(
+              () => _error = '${_error ?? ""} Không tải được dữ liệu mới: $e',
+            );
+        }
+      }
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String _actor(Map<String, dynamic> row) {
+    final raw = row['confirmedBy'];
+    return raw is Map
+        ? FeeOperationItem.fromJson(Map<String, dynamic>.from(raw)).actorLabel
+        : 'Chưa có thông tin (dữ liệu cũ)';
   }
 
   String _money(dynamic value) => value is num ? fmtMoney(value) : '—';
@@ -209,6 +229,11 @@ class _RefundsScreenState extends State<RefundsScreen> {
                     dense: true,
                     title: const Text('Ngày hoàn tiền'),
                     subtitle: Text(_date(r['refundedAt'])),
+                  ),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Người xác nhận hoàn tiền'),
+                    subtitle: Text(_actor(r)),
                   ),
                   ListTile(
                     dense: true,

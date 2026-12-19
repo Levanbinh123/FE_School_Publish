@@ -113,6 +113,23 @@ class SchoolApi {
           .map(FeeItem.fromJson)
           .toList();
 
+  Future<void> uploadStudentPaymentEvidence(
+    int feeId,
+    Uint8List bytes,
+    String name,
+  ) async {
+    await _c.multipart(
+      'POST',
+      '/api/student/fees/$feeId/payment-evidence',
+      fileField: 'file',
+      fileBytes: bytes,
+      fileName: name,
+    );
+  }
+
+  Future<Uint8List> downloadStudentPaymentEvidence(int feeId) =>
+      _c.downloadBytes('/api/student/fees/$feeId/payment-evidence');
+
   Future<String> createVnPayUrl(int feeId) async {
     final res = await _c.post('/api/student/fees/$feeId/payment/vnpay');
 
@@ -646,6 +663,24 @@ class SchoolApi {
           await _c.get('/api/admin/fees/$id/settlement-review') as Map,
         ),
       );
+
+  Future<Uint8List> adminStudentPaymentEvidence(int feeId) =>
+      _c.downloadBytes('/api/admin/fees/$feeId/student-evidence');
+
+  Future<SePayVerificationItem> verifySePayPayment(
+    int feeId,
+    int paymentId,
+  ) async => SePayVerificationItem.fromJson(
+    Map<String, dynamic>.from(
+      await _c.get('/api/admin/fees/$feeId/sepay/$paymentId/verification')
+          as Map,
+    ),
+  );
+
+  Future<Uint8List> settlementStatement(int id) => _c.downloadBytes(
+    '/api/admin/fees/$id/settlement-statement',
+    contentType: 'application/pdf',
+  );
 
   Future<Uint8List> settlementEvidence(int id) =>
       _c.downloadBytes('/api/admin/fees/$id/settlement-evidence');

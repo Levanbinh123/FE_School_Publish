@@ -314,6 +314,142 @@ class AssignmentSummary {
       notGraded = _i(j['notGradedSubmissions']);
 }
 
+// Structured audit data is only supplied by the admin fee/refund APIs.
+class FeeOperationItem {
+  final String operation, userId;
+  final int feeId;
+  final int? paymentId;
+  final String? userName, fullName;
+  final DateTime? createdAt;
+
+  FeeOperationItem.fromJson(Map<String, dynamic> j)
+    : operation = j['operation']?.toString() ?? '',
+      userId = j['userId']?.toString() ?? '',
+      feeId = _i(j['feeId']),
+      paymentId = j['paymentId'] == null ? null : _i(j['paymentId']),
+      userName = j['userName'] as String?,
+      fullName = j['fullName'] as String?,
+      createdAt = _dateOrNull(j['createdAt']);
+
+  String get actorLabel {
+    final name = fullName?.trim() ?? '';
+    final account = userName?.trim() ?? '';
+    if (name.isNotEmpty && account.isNotEmpty) return '$name ($account)';
+    if (name.isNotEmpty) return name;
+    if (account.isNotEmpty) return account;
+    return userId.isNotEmpty ? userId : 'Chưa có thông tin';
+  }
+
+  String get label => switch (operation) {
+    'CashCollection' => 'Thu tiền mặt',
+    'Settlement' => 'Xác nhận đối soát',
+    'RefundRequested' => 'Tạo yêu cầu hoàn do hủy lớp',
+    'DueDateUpdate' => 'Điều chỉnh hạn đóng',
+    'RefundCash' => 'Xác nhận hoàn tiền mặt',
+    'RefundSePay' => 'Xác nhận hoàn qua SePay',
+    'RefundVnPay' => 'Xác nhận hoàn qua VNPay',
+    _ => operation,
+  };
+}
+
+class StudentPaymentEvidenceItem {
+  final String fileName, contentType;
+  final int sizeBytes;
+  final DateTime? uploadedAt;
+  StudentPaymentEvidenceItem.fromJson(Map<String, dynamic> j)
+    : fileName = j['fileName'] as String? ?? 'minh-chung',
+      contentType = j['contentType'] as String? ?? '',
+      sizeBytes = _i(j['sizeBytes']),
+      uploadedAt = _dateOrNull(j['uploadedAt']);
+}
+
+/// Snapshot read from the Payment Gateway, not a bank statement.
+class SePayVerificationItem {
+  final int paymentId, feeId;
+  final String environment, status, message, localInvoice, localStatus;
+  final String? localOrderId,
+      localTransactionReference,
+      remoteInvoice,
+      remoteOrderId,
+      remoteOrderStatus,
+      remoteCurrency,
+      remoteTransactionReference,
+      remoteTransactionStatus,
+      remoteTransactionDate;
+  final double localAmount, feeAmount;
+  final double? remoteOrderAmount, remoteTransactionAmount;
+  final DateTime? checkedAtUtc;
+
+  SePayVerificationItem.fromJson(Map<String, dynamic> j)
+    : paymentId = _i(j['paymentId']),
+      feeId = _i(j['feeId']),
+      environment = j['environment']?.toString() ?? '',
+      status = j['status']?.toString() ?? 'Unavailable',
+      message = j['message']?.toString() ?? '',
+      localInvoice = j['localInvoice']?.toString() ?? '',
+      localStatus = j['localStatus']?.toString() ?? '',
+      localOrderId = j['localOrderId'] as String?,
+      localTransactionReference = j['localTransactionReference'] as String?,
+      remoteInvoice = j['remoteInvoice'] as String?,
+      remoteOrderId = j['remoteOrderId'] as String?,
+      remoteOrderStatus = j['remoteOrderStatus'] as String?,
+      remoteCurrency = j['remoteCurrency'] as String?,
+      remoteTransactionReference = j['remoteTransactionReference'] as String?,
+      remoteTransactionStatus = j['remoteTransactionStatus'] as String?,
+      remoteTransactionDate = j['remoteTransactionDate'] as String?,
+      localAmount = _d(j['localAmount']),
+      feeAmount = _d(j['feeAmount']),
+      remoteOrderAmount = j['remoteOrderAmount'] == null
+          ? null
+          : _d(j['remoteOrderAmount']),
+      remoteTransactionAmount = j['remoteTransactionAmount'] == null
+          ? null
+          : _d(j['remoteTransactionAmount']),
+      checkedAtUtc = _dateOrNull(j['checkedAtUtc']);
+
+  bool get fullyMatched => status == 'Matched';
+  bool get amountMatched => status == 'Matched' || status == 'OrderMatched';
+
+  /// Only a full, exact match can supply the gateway reference. The server
+  /// independently rechecks on save and never accepts this client value.
+  String? verifiedReferenceFor(FeeItem fee) {
+    final reference = remoteTransactionReference;
+    if (!fullyMatched ||
+        fee.paymentMethod != 'SEPAY' ||
+        !fee.isPaid ||
+        fee.totalAmount <= 0 ||
+        fee.id != feeId ||
+        paymentId <= 0 ||
+        localStatus != 'Paid' ||
+        reference == null ||
+        reference.trim().isEmpty ||
+        reference.length > 200 ||
+        fee.transactionId != reference ||
+        localTransactionReference != reference ||
+        localAmount != fee.totalAmount ||
+        feeAmount != fee.totalAmount ||
+        remoteOrderAmount != fee.totalAmount ||
+        remoteTransactionAmount != fee.totalAmount ||
+        remoteCurrency != 'VND' ||
+        remoteOrderStatus != 'CAPTURED' ||
+        remoteTransactionStatus != 'APPROVED')
+      return null;
+    return reference;
+  }
+
+  String get statusLabel => switch (status) {
+    'Matched' => 'Khớp giao dịch',
+    'OrderMatched' => 'Khớp đơn - thiếu mã giao dịch',
+    'NotRecorded' => 'SePay đã thu, nội bộ chưa khớp',
+    'NotPaid' => 'Đơn chưa thanh toán / hủy',
+    'NotFound' => 'Không tìm thấy đơn',
+    'Mismatch' => 'Không khớp',
+    'ReviewRequired' => 'Cần kiểm tra hoàn / hủy',
+    'Inconclusive' => 'Chưa đủ dữ liệu',
+    _ => 'Chưa truy vấn được',
+  };
+}
+
 // ===================== HỌC PHÍ =====================
 class FeeItem {
   final int id, studentId, subjectId, sessionId, credits;
@@ -324,8 +460,14 @@ class FeeItem {
   final DateTime? paymentStartDate, paidAt, transferredAt, refundedAt;
   final String status, fundsStatus;
   final bool? serverWindowOpen, serverOverdue;
-  final bool canConfirmSettlement;
-  final String? paymentMethod, transactionId, settlementReference;
+  final bool canConfirmSettlement, canUploadStudentEvidence;
+  final StudentPaymentEvidenceItem? studentEvidence;
+  final List<FeeOperationItem> adminActions;
+  final String? paymentMethod,
+      transactionId,
+      settlementReference,
+      settlementCode,
+      settlementGatewayReference;
 
   FeeItem.fromJson(Map<String, dynamic> j)
     : id = _i(j['id']),
@@ -349,12 +491,30 @@ class FeeItem {
       serverWindowOpen = j['isPaymentWindowOpen'] as bool?,
       serverOverdue = j['isOverdue'] as bool?,
       canConfirmSettlement = j['canConfirmSettlement'] == true,
+      canUploadStudentEvidence = j['canUploadStudentEvidence'] == true,
+      studentEvidence = j['studentEvidence'] is Map
+          ? StudentPaymentEvidenceItem.fromJson(
+              Map<String, dynamic>.from(j['studentEvidence'] as Map),
+            )
+          : null,
+      adminActions = asListDyn(j['adminActions'])
+          .map(FeeOperationItem.fromJson)
+          .toList(),
       paymentMethod = j['paymentMethod'] as String?,
       transactionId = j['transactionId'] as String?,
       settlementReference = j['settlementReference'] as String?,
+      settlementCode = j['settlementCode'] as String?,
+      settlementGatewayReference = j['settlementGatewayReference'] as String?,
       paidAt = _dateOrNull(j['paidAt']),
       transferredAt = _dateOrNull(j['transferredAt']),
       refundedAt = _dateOrNull(j['refundedAt']);
+
+  FeeOperationItem? latestAction(String operation) {
+    for (final action in adminActions) {
+      if (action.operation == operation) return action;
+    }
+    return null;
+  }
 
   bool get isPaid => status.toLowerCase() == 'paid';
   bool get isCancelled => status.toLowerCase() == 'cancelled';
@@ -466,7 +626,7 @@ class SettlementEvidenceItem {
 class SettlementReviewData {
   final FeeItem fee;
   final double? recordedAmount;
-  final bool canConfirm;
+  final bool canConfirm, canDownloadStatement;
   final String? blockReason;
   final List<SettlementTransactionItem> transactions;
   final SettlementEvidenceItem? evidence;
@@ -477,6 +637,7 @@ class SettlementReviewData {
           ? null
           : _d(j['recordedAmount']),
       canConfirm = j['canConfirm'] == true,
+      canDownloadStatement = j['canDownloadStatement'] == true,
       blockReason = j['blockReason'] as String?,
       transactions = asListDyn(j['transactions'])
           .map(SettlementTransactionItem.fromJson)

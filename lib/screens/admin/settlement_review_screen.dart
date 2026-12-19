@@ -29,6 +29,8 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
   PlatformFile? _file;
   bool _checked = false;
   bool _busy = false;
+  final Map<int, SePayVerificationItem> _providerChecks = {};
+  int? _checkingPayment;
   String? _error;
   late Future<SettlementReviewData> _future;
 
@@ -54,18 +56,32 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
         widget.feeId,
       );
       _checked = false;
+      _providerChecks.clear();
     });
   }
 
   double? get _actualAmount =>
       double.tryParse(_amount.text.trim().replaceAll(',', '.'));
 
+  String? _automaticGatewayReference(SettlementReviewData data) {
+    for (final t in data.transactions) {
+      if (t.provider != 'SEPAY' ||
+          t.status != 'Paid' ||
+          t.transactionReference != data.fee.transactionId)
+        continue;
+      final match = _providerChecks[t.id]?.verifiedReferenceFor(data.fee);
+      if (match != null) return match;
+    }
+    return null;
+  }
+
   bool _ready(SettlementReviewData data) =>
       data.canConfirm &&
       !_busy &&
       _file?.bytes != null &&
       _checked &&
-      _reference.text.trim().isNotEmpty &&
+      (_reference.text.trim().isNotEmpty ||
+          _automaticGatewayReference(data) != null) &&
       _reference.text.trim().length <= 80 &&
       _actualAmount != null &&
       _actualAmount == data.fee.totalAmount &&
@@ -168,6 +184,232 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _downloadStatement(SettlementReviewData data) async {
+    if (_busy || !data.canDownloadStatement) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final bytes = await SchoolApi.instance.settlementStatement(widget.feeId);
+      final code = data.fee.settlementCode ?? 'doi-soat-${widget.feeId}';
+      await FileSaver.instance.saveFile(
+        name: code,
+        bytes: bytes,
+        fileExtension: 'pdf',
+        mimeType: MimeType.pdf,
+      );
+      if (mounted) showSnack(context, 'Đã yêu cầu tải phiếu đối soát PDF.');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Không thể tải phiếu PDF: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _downloadStudentEvidence(
+    StudentPaymentEvidenceItem proof,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await SchoolApi.instance.adminStudentPaymentEvidence(
+        widget.feeId,
+      );
+      final dot = proof.fileName.lastIndexOf('.');
+      await FileSaver.instance.saveFile(
+        name: dot > 0 ? proof.fileName.substring(0, dot) : proof.fileName,
+        fileExtension: dot > 0 ? proof.fileName.substring(dot + 1) : 'bin',
+        bytes: bytes,
+        mimeType: MimeType.other,
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifySePay(int paymentId) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _checkingPayment = paymentId;
+      _providerChecks.remove(paymentId);
+      _checked = false;
+    });
+    try {
+      final result = await SchoolApi.instance.verifySePayPayment(
+        widget.feeId,
+        paymentId,
+      );
+      if (mounted) setState(() => _providerChecks[paymentId] = result);
+    } catch (e) {
+      if (mounted)
+        showSnack(context, 'Không tra cứu được SePay: $e', error: true);
+    } finally {
+      if (mounted)
+        setState(() {
+          _checkingPayment = null;
+          _busy = false;
+        });
+    }
+  }
+
+  Widget _studentProof(SettlementReviewData data) {
+    final proof = data.fee.studentEvidence;
+    return _panel('Minh chứng sinh viên', [
+      if (proof == null)
+        const Text(
+          'Chưa nộp minh chứng. Không bắt buộc nếu cổng thanh toán đã xác nhận.',
+        )
+      else ...[
+        const Row(
+          children: [
+            Icon(Icons.description_outlined),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Đã nộp • Chưa xác minh tính xác thực',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        _pair('Tên tệp', proof.fileName),
+        _pair(
+          'Ngày nộp',
+          proof.uploadedAt == null ? null : fmtDateTime(proof.uploadedAt!),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _downloadStudentEvidence(proof),
+          icon: const Icon(Icons.download_outlined),
+          label: const Text('Tải minh chứng sinh viên'),
+        ),
+        const Text(
+          'Chỉ là tài liệu hỗ trợ. Không tự đánh dấu đã thanh toán hoặc đối soát.',
+          style: TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+      ],
+    ]);
+  }
+
+  Widget _comparisonRow(
+    String label,
+    String? local,
+    String? remote, {
+    bool header = false,
+  }) {
+    final style = TextStyle(
+      fontWeight: header ? FontWeight.w700 : FontWeight.normal,
+      fontSize: 12,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 2, child: Text(label, style: style)),
+          const SizedBox(width: 6),
+          Expanded(flex: 3, child: Text(local ?? '—', style: style)),
+          const SizedBox(width: 6),
+          Expanded(flex: 3, child: Text(remote ?? '—', style: style)),
+        ],
+      ),
+    );
+  }
+
+  Widget _gatewayPanel(SettlementReviewData data, SettlementTransactionItem t) {
+    final result = _providerChecks[t.id];
+    final checking = _checkingPayment == t.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 20),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _verifySePay(t.id),
+          icon: checking
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.compare_arrows_outlined),
+          label: Text(
+            checking
+                ? 'Đang tra cứu...'
+                : result == null
+                ? 'Đối chiếu trực tiếp SePay'
+                : 'Tra cứu lại SePay',
+          ),
+        ),
+        if (result != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            result.statusLabel,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: result.fullyMatched
+                  ? Colors.green.shade800
+                  : Colors.orange.shade900,
+            ),
+          ),
+          Text(result.message),
+          const SizedBox(height: 6),
+          Text(
+            '${result.environment} • ${result.checkedAtUtc == null ? "—" : fmtDateTime(result.checkedAtUtc!.toLocal())}',
+            style: const TextStyle(fontSize: 11, color: Colors.black54),
+          ),
+          const Divider(),
+          _comparisonRow('', 'Nội bộ', 'SePay', header: true),
+          _comparisonRow('Hóa đơn', result.localInvoice, result.remoteInvoice),
+          _comparisonRow('Mã đơn', result.localOrderId, result.remoteOrderId),
+          _comparisonRow(
+            'Giao dịch',
+            result.localTransactionReference,
+            result.remoteTransactionReference,
+          ),
+          _comparisonRow(
+            'Số tiền',
+            fmtMoney(result.localAmount),
+            result.remoteTransactionAmount == null
+                ? (result.remoteOrderAmount == null
+                      ? null
+                      : fmtMoney(result.remoteOrderAmount!))
+                : fmtMoney(result.remoteTransactionAmount!),
+          ),
+          _comparisonRow(
+            'Trạng thái',
+            result.localStatus,
+            result.remoteOrderStatus,
+          ),
+          _pair('Trạng thái giao dịch SePay', result.remoteTransactionStatus),
+          _pair('Thời gian giao dịch SePay', result.remoteTransactionDate),
+          if (data.canConfirm &&
+              result.amountMatched &&
+              t.status == 'Paid' &&
+              t.transactionReference == data.fee.transactionId &&
+              result.remoteTransactionAmount == data.fee.totalAmount)
+            TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _amount.text = result.remoteTransactionAmount!.toString();
+                      _checked = false;
+                    }),
+              icon: const Icon(Icons.input),
+              label: const Text('Điền số tiền đã tra cứu'),
+            ),
+          const Text(
+            'Dữ liệu từ Cổng thanh toán SePay, không phải sao kê tài khoản ngân hàng. '
+            'Chỉ xác nhận sau khi kiểm tra khoản thu thực tế.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _panel(String title, List<Widget> children) => Card(
@@ -306,6 +548,21 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
     ]);
   }
 
+  String _refundActor(FeeItem fee, SettlementTransactionItem t) {
+    final operation = switch (t.provider) {
+      'CASH' => 'RefundCash',
+      'SEPAY' => 'RefundSePay',
+      'VNPAY' => 'RefundVnPay',
+      _ => '',
+    };
+    for (final action in fee.adminActions) {
+      if (action.operation == operation && action.paymentId == t.id) {
+        return action.actorLabel;
+      }
+    }
+    return 'Chưa có thông tin (dữ liệu cũ)';
+  }
+
   Widget _transactions(
     SettlementReviewData data,
   ) => _panel('Lịch sử giao dịch (${data.transactions.length})', [
@@ -334,6 +591,12 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
               _pair('Mã đơn tại SePay', t.providerOrderId),
             _pair('Mã giao dịch / phiếu thu', t.transactionReference),
             _pair('Phương thức', t.method),
+            if (t.provider == 'CASH' && t.paidAt != null)
+              _pair(
+                'Người ghi nhận thu',
+                data.fee.latestAction('CashCollection')?.actorLabel ??
+                    'Chưa có thông tin (dữ liệu cũ)',
+              ),
             _pair(
               'Thời điểm tạo',
               t.createdAt == null ? null : fmtDateTime(t.createdAt!),
@@ -346,6 +609,9 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
               _pair('Ngày hoàn tiền', fmtDateTime(t.refundedAt!)),
             if (t.refundReference != null)
               _pair('Mã hoàn tiền', t.refundReference),
+            if (t.refundedAt != null)
+              _pair('Người xác nhận hoàn', _refundActor(data.fee, t)),
+            if (t.provider == 'SEPAY') _gatewayPanel(data, t),
           ],
         ),
       ),
@@ -355,12 +621,13 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
     final f = data.fee;
     final file = _file;
     final actual = _actualAmount;
+    final automaticReference = _automaticGatewayReference(data);
     final mismatch =
         actual != null &&
         (actual != f.totalAmount || actual != data.recordedAmount);
     if (data.evidence != null || f.transferredAt != null) {
       final evidence = data.evidence;
-      return _panel('Chứng từ đã lưu', [
+      return _panel('Hồ sơ đối soát đã lưu', [
         Row(
           children: [
             const Icon(Icons.verified_outlined),
@@ -374,12 +641,51 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
           ],
         ),
         const Divider(height: 24),
-        _pair('Mã chứng từ', f.settlementReference),
+        _pair('Mã phiếu đối soát', f.settlementCode ?? 'Chưa cấp (dữ liệu cũ)'),
+        if (f.settlementGatewayReference != null)
+          _pair(
+            'Mã giao dịch SePay đã đối chiếu',
+            f.settlementGatewayReference,
+          ),
+        _pair('Mã chứng từ ngân hàng / phiếu thu', f.settlementReference),
+        _pair(
+          'Người đối soát',
+          f.latestAction('Settlement')?.fullName ??
+              f.latestAction('Settlement')?.actorLabel ??
+              'Chưa có thông tin (dữ liệu cũ)',
+        ),
+        if (f.latestAction('Settlement') != null)
+          _pair(
+            'Tài khoản',
+            f.latestAction('Settlement')!.userName ??
+                f.latestAction('Settlement')!.userId,
+          ),
         _pair(
           'Ngày đối soát',
           f.transferredAt == null ? null : fmtDateTime(f.transferredAt!),
         ),
+        if (data.canDownloadStatement) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _downloadStatement(data),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('Tải phiếu đối soát PDF (A4)'),
+          ),
+          const Text(
+            'Phiếu nội bộ lấy từ hồ sơ đã xác nhận, không thay thế sao kê hoặc biên lai.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ] else
+          const Text(
+            'Chưa đủ hồ sơ để xuất phiếu PDF (mã, chứng từ hoặc lịch sử xác nhận còn thiếu).',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
         if (evidence != null) ...[
+          const Divider(height: 26),
+          const Text(
+            'Chứng từ thực tế',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -397,7 +703,7 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _download(evidence),
             icon: const Icon(Icons.download_outlined),
-            label: const Text('Tải chứng từ'),
+            label: const Text('Tải chứng từ gốc'),
           ),
         ] else
           const Text(
@@ -425,9 +731,31 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
           ),
       ]);
     return _panel('Xác nhận chứng từ thực tế', [
+      _pair('Mã phiếu đối soát', 'Tự sinh khi lưu thành công'),
+      const Divider(height: 20),
+      if (f.paymentMethod == 'SEPAY') ...[
+        _pair(
+          'Mã giao dịch SePay tự động',
+          automaticReference ?? 'Tra cứu trực tiếp SePay để lấy mã',
+        ),
+        if (automaticReference != null)
+          const Text(
+            'Mã giao dịch đã khớp. Mã chứng từ ngân hàng có thể bỏ trống; vẫn phải đính kèm chứng từ và kiểm tra khoản thực nhận.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        const Divider(height: 20),
+      ],
       const Text(
         'Đối chiếu sao kê hoặc phiếu thu trước khi nhập số tiền. Không thực hiện chuyển tiền.',
       ),
+      if (f.paymentMethod == 'SEPAY')
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text(
+            'Khi lưu, hệ thống tra cứu lại SePay. Nếu SePay xác nhận sai lệch hoặc chưa thanh toán, không thể đối soát. Vẫn cần chứng từ thực tế.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ),
       const SizedBox(height: 14),
       TextField(
         controller: _amount,
@@ -455,9 +783,15 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
         controller: _reference,
         enabled: !_busy,
         maxLength: 80,
-        decoration: const InputDecoration(
-          labelText: 'Mã chứng từ đối soát',
-          hintText: 'Mã trên chứng từ thực tế',
+        decoration: InputDecoration(
+          labelText: automaticReference == null
+              ? 'Mã chứng từ ngân hàng / phiếu thu'
+              : 'Mã chứng từ ngân hàng (nếu có)',
+          hintText: 'Mã in trên chứng từ thực tế',
+          helperText: automaticReference == null
+              ? 'Bắt buộc nếu chưa có mã SePay khớp chính xác.'
+              : 'Có thể bỏ trống; mã SePay được lưu riêng.',
+          helperMaxLines: 2,
         ),
         onChanged: (_) => setState(() {
           _checked = false;
@@ -579,6 +913,8 @@ class _SettlementReviewScreenState extends State<SettlementReviewScreen> {
                         _summary(data),
                         const SizedBox(height: 12),
                         _transactions(data),
+                        const SizedBox(height: 12),
+                        _studentProof(data),
                       ],
                     );
                     final confirm = _confirmation(data);

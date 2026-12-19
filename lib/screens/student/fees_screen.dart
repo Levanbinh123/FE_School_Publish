@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models.dart';
@@ -20,6 +22,8 @@ class _FeesScreenState extends State<FeesScreen> {
   _FeeFilter _filter = _FeeFilter.all;
   String _search = '';
   bool _openingPayment = false;
+  bool _proofBusy = false;
+  int _reloadTick = 0;
 
   static const Color primary = Color(0xFF333333);
   static const Color background = Color(0xFFF8F8F8);
@@ -224,13 +228,14 @@ class _FeesScreenState extends State<FeesScreen> {
         actions: [
           IconButton(
             tooltip: 'Làm mới',
-            onPressed: () => setState(() {}),
+            onPressed: _proofBusy ? null : () => setState(() => _reloadTick++),
             icon: const Icon(Icons.refresh),
           ),
           const SizedBox(width: 5),
         ],
       ),
       body: AsyncBody<List<FeeItem>>(
+        key: ValueKey(_reloadTick),
         load: _load,
         builder: (context, fees, reload) {
           final total = fees
@@ -323,7 +328,8 @@ class _FeesScreenState extends State<FeesScreen> {
                 if (filtered.isEmpty)
                   _buildEmpty()
                 else
-                  for (final fee in filtered) _buildFeeCard(context, fee),
+                  for (final fee in filtered)
+                    _buildFeeCard(context, fee, reload),
               ],
             ),
           );
@@ -543,7 +549,164 @@ class _FeesScreenState extends State<FeesScreen> {
 
   // ======================== FEE CARD ========================
 
-  Widget _buildFeeCard(BuildContext context, FeeItem fee) {
+  Future<void> _uploadProof(FeeItem fee, Future<void> Function() reload) async {
+    if (_proofBusy || !fee.canUploadStudentEvidence) return;
+    setState(() => _proofBusy = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'pdf'],
+        withData: true,
+      );
+      if (!mounted || result == null) return;
+      final file = result.files.single;
+      if (file.bytes == null ||
+          file.size <= 0 ||
+          file.size > 2 * 1024 * 1024 ||
+          ![
+            'png',
+            'jpg',
+            'jpeg',
+            'pdf',
+          ].contains(file.extension?.toLowerCase())) {
+        showSnack(
+          context,
+          'Chọn ảnh PNG, JPG hoặc PDF tối đa 2 MB.',
+          error: true,
+        );
+        return;
+      }
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            fee.studentEvidence == null
+                ? 'Nộp minh chứng thanh toán'
+                : 'Thay minh chứng',
+          ),
+          content: Text(
+            """${fee.subjectName} • ${fmtMoney(fee.totalAmount)}
+Tệp: ${file.name}
+
+Minh chứng chỉ hỗ trợ kiểm tra, không tự xác nhận đã thanh toán. Chỉ gửi thông tin giao dịch liên quan; che số dư và thông tin không cần thiết.""",
+          ),
+
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Gửi minh chứng'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirm != true) return;
+      await SchoolApi.instance.uploadStudentPaymentEvidence(
+        fee.id,
+        file.bytes!,
+        file.name,
+      );
+      if (mounted)
+        showSnack(
+          context,
+          'Đã nộp minh chứng. Trạng thái thanh toán không thay đổi.',
+        );
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) {
+        try {
+          await reload();
+        } catch (_) {}
+        if (mounted) setState(() => _proofBusy = false);
+      }
+    }
+  }
+
+  Future<void> _downloadProof(FeeItem fee) async {
+    final proof = fee.studentEvidence;
+    if (_proofBusy || proof == null) return;
+    setState(() => _proofBusy = true);
+    try {
+      final bytes = await SchoolApi.instance.downloadStudentPaymentEvidence(
+        fee.id,
+      );
+      final dot = proof.fileName.lastIndexOf('.');
+      await FileSaver.instance.saveFile(
+        name: dot > 0 ? proof.fileName.substring(0, dot) : proof.fileName,
+        fileExtension: dot > 0 ? proof.fileName.substring(dot + 1) : 'bin',
+        bytes: bytes,
+        mimeType: MimeType.other,
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _proofBusy = false);
+    }
+  }
+
+  Widget _proofPanel(FeeItem fee, Future<void> Function() reload) {
+    final proof = fee.studentEvidence;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 24),
+        Row(
+          children: [
+            const Icon(Icons.receipt_long_outlined, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Minh chứng thanh toán',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              proof == null ? 'Chưa nộp' : 'Đã nộp',
+              style: TextStyle(color: proof == null ? muted : success),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (proof != null)
+          Text(
+            '${proof.fileName} • ${proof.uploadedAt == null ? "—" : fmtDateTime(proof.uploadedAt!)}',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
+        if (fee.canUploadStudentEvidence)
+          Text(
+            fee.isPaid ? 'Không bắt buộc khi đã thanh toán thành công.' : 'Đã chuyển tiền nhưng chưa cập nhật? Gửi minh chứng để Admin kiểm tra; không thanh toán lại khi chưa kiểm tra.',
+            style: const TextStyle(fontSize: 12, color: muted),
+          ),
+        Wrap(
+          spacing: 8,
+          children: [
+            if (fee.canUploadStudentEvidence)
+              OutlinedButton.icon(
+                onPressed: _proofBusy ? null : () => _uploadProof(fee, reload),
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(proof == null ? 'Nộp minh chứng' : 'Thay tệp'),
+              ),
+            if (proof != null)
+              TextButton.icon(
+                onPressed: _proofBusy ? null : () => _downloadProof(fee),
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Tải xuống'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFeeCard(
+    BuildContext context,
+    FeeItem fee,
+    Future<void> Function() reload,
+  ) {
     final paid = fee.isPaid;
     final color = paid ? success : danger;
 
@@ -689,10 +852,12 @@ class _FeesScreenState extends State<FeesScreen> {
                     style: TextStyle(fontSize: 12),
                   ),
                 )
-              else
+              else if (paid)
                 const Icon(Icons.verified, color: success, size: 27),
             ],
           ),
+          if (fee.canUploadStudentEvidence || fee.studentEvidence != null)
+            _proofPanel(fee, reload),
         ],
       ),
     );

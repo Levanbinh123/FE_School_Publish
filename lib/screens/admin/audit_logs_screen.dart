@@ -51,7 +51,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             maxLength: 120,
             onSubmitted: (_) => _refresh(1),
             decoration: InputDecoration(
-              labelText: 'Tìm theo thao tác, mã người dùng',
+              labelText: 'Tìm thao tác, tên hoặc tài khoản Admin',
               suffixIcon: IconButton(
                 icon: const Icon(Icons.search),
                 onPressed: () => _refresh(1),
@@ -94,6 +94,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                                   leading: const Icon(Icons.history),
                                   title: Text('${row['action']}'),
                                   subtitle: Text(
+                                    '${row['actorName'] == null ? '' : "${row['actorName']} · "}'
                                     '${row['actor'] ?? row['userId']} • ${date == null ? '—' : fmtDateTime(date)}',
                                   ),
                                 );

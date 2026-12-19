@@ -9,7 +9,16 @@ import '../business/refunds_screen.dart';
 import '../reconciliation_screen.dart';
 import 'settlement_review_screen.dart';
 
-enum _FeeFilter { all, unpaid, paid, settlement, overdue, refund, cancelled }
+enum _FeeFilter {
+  all,
+  unpaid,
+  paid,
+  settlement,
+  proof,
+  overdue,
+  refund,
+  cancelled,
+}
 
 class AdminFeesScreen extends StatefulWidget {
   const AdminFeesScreen({super.key});
@@ -37,6 +46,9 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
           f.id.toString(),
           f.studentId.toString(),
           f.transactionId ?? '',
+          f.settlementCode ?? '',
+          f.settlementGatewayReference ?? '',
+          f.settlementReference ?? '',
         ].any((s) => s.toLowerCase().contains(q)))
       return false;
     if (_session != null && f.sessionId != _session) return false;
@@ -47,6 +59,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
       _FeeFilter.unpaid => f.isOutstanding,
       _FeeFilter.paid => f.isReceivable && f.isPaid,
       _FeeFilter.settlement => f.canConfirmSettlement,
+      _FeeFilter.proof => f.studentEvidence != null,
       _FeeFilter.overdue => f.overdue,
       _FeeFilter.refund => f.awaitingRefund || f.isRefunded,
       _FeeFilter.cancelled =>
@@ -135,6 +148,16 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                   ),
                 ),
                 OutlinedButton.icon(
+                  onPressed: () => setState(() {
+                    _filter = _FeeFilter.proof;
+                    _page = 0;
+                  }),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: Text(
+                    'Minh chứng SV (${scope.where((f) => f.studentEvidence != null).length})',
+                  ),
+                ),
+                OutlinedButton.icon(
                   onPressed: () => _open(const RefundsScreen()),
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: const Text('Hoàn tiền'),
@@ -211,7 +234,8 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                     controller: _searchController,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Tên sinh viên, môn, mã phí hoặc giao dịch',
+                      hintText:
+                          'Tên sinh viên, môn, mã phí, giao dịch, đối soát',
                     ),
                     onChanged: (v) => setState(() {
                       _query = v;
@@ -249,6 +273,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                   _FeeFilter.unpaid: 'Chưa thu',
                   _FeeFilter.paid: 'Đã thu',
                   _FeeFilter.settlement: 'Chờ đối soát',
+                  _FeeFilter.proof: 'Có minh chứng SV',
                   _FeeFilter.overdue: 'Quá hạn',
                   _FeeFilter.refund: 'Hoàn tiền',
                   _FeeFilter.cancelled: 'Đã hủy',
@@ -321,6 +346,13 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                                       ),
                                       Text(f.fundsLabel),
                                       Text(f.methodLabel),
+                                      if (f.studentEvidence != null)
+                                        const Text(
+                                          'Có minh chứng SV',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                       Text('Hạn: ${fmtDate(f.dueDate)}'),
                                     ],
                                   ),
@@ -333,12 +365,17 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                                             _open(FeeDetailScreen(fee: f)),
                                         child: const Text('Chi tiết'),
                                       ),
-                                      if (f.canConfirmSettlement)
+                                      if (f.canConfirmSettlement ||
+                                          f.studentEvidence != null)
                                         FilledButton(
                                           onPressed: () => _open(
                                             SettlementReviewScreen(feeId: f.id),
                                           ),
-                                          child: const Text('Đối soát'),
+                                          child: Text(
+                                            f.canConfirmSettlement
+                                                ? 'Đối soát'
+                                                : 'Kiểm tra',
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -465,12 +502,17 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                                             _open(FeeDetailScreen(fee: f)),
                                         child: const Text('Chi tiết'),
                                       ),
-                                      if (f.canConfirmSettlement)
+                                      if (f.canConfirmSettlement ||
+                                          f.studentEvidence != null)
                                         FilledButton(
                                           onPressed: () => _open(
                                             SettlementReviewScreen(feeId: f.id),
                                           ),
-                                          child: const Text('Đối soát'),
+                                          child: Text(
+                                            f.canConfirmSettlement
+                                                ? 'Đối soát'
+                                                : 'Kiểm tra',
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -543,8 +585,32 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
   late FeeItem _fee = widget.fee;
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _refreshFee();
+  }
+
+  Future<void> _refreshFee() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _fetchFee();
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _fetchFee() async {
+    final fresh = await SchoolApi.instance.feeById(_fee.id);
+    if (mounted) setState(() => _fee = fresh);
+  }
+
   Future<void> _confirmCash() async {
     if (_busy) return;
+    setState(() => _busy = true);
     final v = await showFormSheet(
       context,
       title: 'Xác nhận thu tiền mặt',
@@ -568,22 +634,30 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
         return null;
       },
     );
-    if (v == null || !mounted) return;
-    setState(() => _busy = true);
+    if (!mounted) return;
+    if (v == null) {
+      setState(() => _busy = false);
+      return;
+    }
     try {
       await SchoolApi.instance.confirmCashFee(
         _fee.id,
         amount: v['amount'] as num,
         reference: v['reference'] as String,
       );
-      final result = await SchoolApi.instance.feeById(_fee.id);
-      if (!mounted) return;
-      setState(() => _fee = result);
-      showSnack(context, 'Đã ghi nhận thu tiền mặt.');
+      if (mounted) showSnack(context, 'Đã ghi nhận thu tiền mặt.');
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showSnack(context, e is ApiException ? e.message : '$e', error: true);
+      }
     } finally {
+      // Always refresh, including HTTP 409 or an uncertain network response.
+      try {
+        await _fetchFee();
+      } catch (e) {
+        if (mounted)
+          showSnack(context, 'Không tải được trạng thái mới: $e', error: true);
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -676,7 +750,16 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
         f.fundsStatus == 'NotReceived' &&
         f.paymentStartDate == null;
     return Scaffold(
-      appBar: AppBar(title: Text('Chi tiết khoản phí #${f.id}')),
+      appBar: AppBar(
+        title: Text('Chi tiết khoản phí #${f.id}'),
+        actions: [
+          IconButton(
+            tooltip: 'Tải lại dữ liệu',
+            onPressed: _busy ? null : _refreshFee,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -704,7 +787,22 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
                 child: const Text('Sửa hạn dự kiến trước khi mở thu'),
               ),
           ]),
+          if (f.adminActions.isNotEmpty)
+            _section('Lịch sử xử lý của Admin', [
+              for (final action in f.adminActions)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history),
+                  title: Text(action.label),
+                  subtitle: Text(
+                    '${action.actorLabel} • ${action.createdAt == null ? "—" : fmtDateTime(action.createdAt!)}'
+                    '${action.paymentId == null ? "" : " • GD #${action.paymentId}"}',
+                  ),
+                ),
+            ]),
           _section('Thanh toán và dòng tiền', [
+            if (f.studentEvidence != null)
+              _row('Minh chứng sinh viên', f.studentEvidence!.fileName),
             _row('Trạng thái', f.statusLabel),
             _row('Dòng tiền', f.fundsLabel),
             _row('Phương thức', f.methodLabel),
@@ -718,7 +816,32 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
               'Ngày đối soát',
               f.transferredAt == null ? '—' : fmtDateTime(f.transferredAt!),
             ),
-            _row('Mã chứng từ đối soát', f.settlementReference ?? '—'),
+            if (f.transferredAt != null || f.settlementCode != null) ...[
+              _row(
+                'Mã phiếu đối soát',
+                f.settlementCode ?? 'Chưa cấp (dữ liệu cũ)',
+              ),
+              if (f.settlementGatewayReference != null)
+                _row(
+                  'Mã giao dịch SePay đã đối chiếu',
+                  f.settlementGatewayReference!,
+                ),
+              _row(
+                'Mã chứng từ ngân hàng / phiếu thu',
+                f.settlementReference ?? '—',
+              ),
+            ],
+            if (f.paymentMethod == 'CASH' && f.paidAt != null)
+              _row(
+                'Người thu tiền',
+                f.latestAction('CashCollection')?.actorLabel ??
+                    'Chưa có thông tin',
+              ),
+            if (f.transferredAt != null)
+              _row(
+                'Người đối soát',
+                f.latestAction('Settlement')?.actorLabel ?? 'Chưa có thông tin',
+              ),
             FilledButton.icon(
               onPressed: _busy ? null : _reviewSettlement,
               icon: const Icon(Icons.fact_check_outlined),

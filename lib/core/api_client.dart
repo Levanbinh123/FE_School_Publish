@@ -78,24 +78,27 @@ class ApiClient {
   }
 
   /// Authenticated binary download. Never decode an attachment as JSON/text.
-  Future<Uint8List> downloadBytes(String path) async {
+  Future<Uint8List> downloadBytes(
+    String path, {
+    String contentType = 'application/octet-stream',
+  }) async {
     final requestToken = token;
     try {
       final response = await http
-          .get(
-            _uri(path),
-            headers: {..._headers(), 'Accept': 'application/octet-stream'},
-          )
+          .get(_uri(path), headers: {..._headers(), 'Accept': contentType})
           .timeout(AppConfig.timeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         _handle(response, requestToken);
       }
-      if (!(response.headers['content-type'] ?? '').startsWith(
-            'application/octet-stream',
-          ) ||
+      if (!(response.headers['content-type'] ?? '').startsWith(contentType) ||
           response.bodyBytes.isEmpty ||
           response.bodyBytes.length > 2 * 1024 * 1024) {
         throw ApiException('Máy chủ không trả về chứng từ hợp lệ.');
+      }
+      if (contentType == 'application/pdf' &&
+          (response.bodyBytes.length < 5 ||
+              String.fromCharCodes(response.bodyBytes.take(5)) != '%PDF-')) {
+        throw ApiException('Máy chủ không trả về phiếu PDF hợp lệ.');
       }
       return response.bodyBytes;
     } on ApiException {
