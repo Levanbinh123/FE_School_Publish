@@ -127,10 +127,11 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
     'refundPending': 'Đang chờ hoàn',
     'netRecorded': 'Thu ròng ghi nhận',
     'heldInvoiceAmount': 'Số tiền đang giữ',
-    'transferredInvoiceAmount': 'Số tiền đã chuyển',
+    'transferredInvoiceAmount': 'Đã đối soát',
+    'transferPendingInvoiceAmount': 'Chờ đối soát',
   };
   static const warnings = <String, String>{
-    'CASH_NOT_VERIFIED': 'Chưa xác minh tiền mặt',
+    'CASH_NOT_VERIFIED': 'Thiếu thông tin phiếu thu tiền mặt',
     'STUDENT_MISMATCH': 'Sai sinh viên',
     'INCOMPLETE_PAYMENT_RECORD': 'Thiếu thông tin giao dịch',
     'MULTIPLE_UNREFUNDED_PAYMENTS': 'Nhiều giao dịch chưa hoàn',
@@ -151,7 +152,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Đối soát nội bộ, chỉ đọc. Chưa xác minh sao kê ngân hàng và tiền mặt.',
+            'Đối soát nội bộ từ giao dịch và phiếu thu đã ghi nhận. Không thay thế sao kê ngân hàng.',
           ),
           if (loadingSessions) const LinearProgressIndicator(),
           if (sessionError != null) ...[
@@ -215,7 +216,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
               'Học kỳ $loadedSession — ${flaggedOnly ? "Có cảnh báo:" : "Tổng:"} $total hóa đơn',
             ),
             const Text(
-              'Tổng hợp toàn học kỳ (chỉ giao dịch trực tuyến)',
+              'Tổng hợp toàn học kỳ (trực tuyến và tiền mặt)',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             for (final e in labels.entries.where((e) => e.key != 'flaggedFees'))
@@ -225,7 +226,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
                 trailing: Text(_money(sessionSummary[e.key])),
               ),
             Text(
-              'Hóa đơn tiền mặt chưa xác minh: ${sessionSummary['cashFees']}',
+              'Hóa đơn tiền mặt: ${sessionSummary['cashFees']} • Chưa đối soát: ${sessionSummary['cashAwaiting']}',
             ),
             const Text(
               'Tổng hợp trang hiện tại (VND, trừ số lượng hóa đơn)',

@@ -324,7 +324,8 @@ class FeeItem {
   final DateTime? paymentStartDate, paidAt, transferredAt, refundedAt;
   final String status, fundsStatus;
   final bool? serverWindowOpen, serverOverdue;
-  final String? paymentMethod, transactionId;
+  final bool canConfirmSettlement;
+  final String? paymentMethod, transactionId, settlementReference;
 
   FeeItem.fromJson(Map<String, dynamic> j)
     : id = _i(j['id']),
@@ -347,8 +348,10 @@ class FeeItem {
       fundsStatus = (j['fundsStatus'] ?? '') as String,
       serverWindowOpen = j['isPaymentWindowOpen'] as bool?,
       serverOverdue = j['isOverdue'] as bool?,
+      canConfirmSettlement = j['canConfirmSettlement'] == true,
       paymentMethod = j['paymentMethod'] as String?,
       transactionId = j['transactionId'] as String?,
+      settlementReference = j['settlementReference'] as String?,
       paidAt = _dateOrNull(j['paidAt']),
       transferredAt = _dateOrNull(j['transferredAt']),
       refundedAt = _dateOrNull(j['refundedAt']);
@@ -388,9 +391,9 @@ class FeeItem {
 
   String get fundsLabel => switch (fundsStatus) {
     'NotReceived' => 'Chưa nhận tiền',
-    'Held' => 'Đang giữ',
-    'TransferPending' => 'Chờ chuyển',
-    'Transferred' => 'Đã chuyển',
+    'Held' => 'Đã thu, chưa đối soát',
+    'TransferPending' => 'Chờ đối soát',
+    'Transferred' => 'Đã đối soát',
     'RefundPending' => 'Chờ hoàn tiền',
     'Refunded' => 'Đã hoàn tiền',
     _ => '—',
@@ -535,6 +538,10 @@ class DashboardData {
   final int totalSessions, activeSessions, completedSessions;
   final int totalFees, paidFees, unpaidFees;
   final double expectedAmount, paidAmount, heldAmount, transferredAmount;
+  final double unpaidAmount,
+      transferPendingAmount,
+      refundPendingAmount,
+      refundedAmount;
   final DateTime generatedAt;
 
   DashboardData.fromJson(Map<String, dynamic> j)
@@ -562,6 +569,10 @@ class DashboardData {
       paidAmount = _d(j['totalPaidAmount']),
       heldAmount = _d(j['totalHeldAmount']),
       transferredAmount = _d(j['totalTransferredAmount']),
+      unpaidAmount = _d(j['totalUnpaidAmount']),
+      transferPendingAmount = _d(j['totalTransferPendingAmount']),
+      refundPendingAmount = _d(j['totalRefundPendingAmount']),
+      refundedAmount = _d(j['totalRefundedAmount']),
       generatedAt = _date(j['generatedAt']);
 }
 

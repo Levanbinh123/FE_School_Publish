@@ -127,13 +127,12 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                     r.totalAmount,
                     'VNĐ',
                   ),
-                  if (all)
-                    ReportRow(
-                      'Tổng hợp số tiền học phí',
-                      'Phí trễ hạn',
-                      r.totalLateFee,
-                      'VNĐ',
-                    ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Phí trễ hạn',
+                    r.totalLateFee,
+                    'VNĐ',
+                  ),
                   ReportRow(
                     'Tổng hợp số tiền học phí',
                     'Tổng số tiền cần thu',
@@ -152,13 +151,12 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                     r.unpaidAmount,
                     'VNĐ',
                   ),
-                  if (all)
-                    ReportRow(
-                      'Tổng hợp số tiền học phí',
-                      'Quá hạn',
-                      r.overdueAmount,
-                      'VNĐ',
-                    ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Trong số đó: quá hạn',
+                    r.overdueAmount,
+                    'VNĐ',
+                  ),
                   ReportRow(
                     'Tổng hợp số tiền học phí',
                     'Tỷ lệ thu học phí',
@@ -187,41 +185,38 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                   ),
                   ReportRow(
                     'Thống kê khoản phí',
-                    all
-                        ? 'Chưa thanh toán (Unpaid)'
-                        : 'Chưa thanh toán (khác Paid)',
+                    'Chưa thanh toán hợp lệ',
                     r.unpaidFees,
                     'khoản',
                   ),
-                  if (all)
-                    ReportRow(
-                      'Thống kê khoản phí',
-                      'Đang chờ thanh toán',
-                      r.pendingFees,
-                      'khoản',
-                    ),
                   ReportRow(
                     'Thống kê khoản phí',
-                    'Quá hạn',
+                    'Trong số đó: đang xử lý',
+                    r.pendingFees,
+                    'khoản',
+                  ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    'Trong số đó: quá hạn',
                     r.overdueFees,
                     'khoản',
                   ),
                   ReportRow(
                     'Đối soát dòng tiền',
-                    'Đang giữ',
+                    'Đã thu, chưa đối soát (Held)',
                     r.heldAmount,
                     'VNĐ',
                   ),
                   ReportRow(
                     'Đối soát dòng tiền',
-                    'Đã chuyển',
+                    'Đã đối soát',
                     r.transferredAmount,
                     'VNĐ',
                   ),
-                  if (all) ...[
+                  ...[
                     ReportRow(
                       'Đối soát dòng tiền',
-                      'Chờ chuyển',
+                      'Chờ đối soát',
                       r.transferPendingAmount,
                       'VNĐ',
                     ),
@@ -237,6 +232,8 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                       r.refundedAmount,
                       'VNĐ',
                     ),
+                  ],
+                  if (all) ...[
                     ReportRow(
                       'Giao dịch SePay',
                       'Giao dịch đã thanh toán',
@@ -251,9 +248,11 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                     ),
                   ],
                 ],
-                note: all
-                    ? 'Các khoản phí đã hủy, chờ hoàn hoặc đã hoàn không được tính vào tổng phải thu. Khoản quá hạn là một phần của khoản chưa thu; không cộng gộp hai chỉ tiêu. Tiền hoàn lại được báo cáo riêng.'
-                    : 'Các khoản phí đã hủy, chờ hoàn hoặc đã hoàn không được tính vào tổng phải thu. Khoản quá hạn nằm trong khoản chưa thanh toán. Các chỉ tiêu không do API học kỳ cung cấp được ẩn.',
+                note:
+                    'Tổng phải thu loại trừ khoản hủy, chờ hoàn và đã hoàn. '
+                    'Khoản quá hạn và đang xử lý nằm trong khoản chưa thu; không cộng gộp. '
+                    'Tiền hoàn thống kê theo giao dịch, kể cả giao dịch thu trùng. '
+                    'Đã đối soát là Admin ghi nhận chứng từ thực tế, không phải số dư ngân hàng.',
               );
             },
           ),

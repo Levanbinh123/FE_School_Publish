@@ -23,8 +23,8 @@ class DashboardScreen extends StatelessWidget {
         reload: reload,
         saveExcel: saveExcel,
         note:
-            'Số liệu học phí tổng quan bao gồm cả khoản phí đã hủy. '
-            'Để xem khoản thực tế phải thu (loại trừ khoản đã hủy, chờ hoàn và đã hoàn), mở Báo cáo học phí.',
+            'Tổng phải thu hợp lệ loại trừ khoản đã hủy, chờ hoàn và đã hoàn. '
+            'Khoản hoàn được thống kê riêng theo giao dịch; đã đối soát là khoản Admin xác nhận chứng từ thực tế.',
         rows: [
           ReportRow(
             'Tình hình sinh viên',
@@ -142,13 +142,13 @@ class DashboardScreen extends StatelessWidget {
           ),
           ReportRow(
             'Trạng thái khoản phí',
-            'Chưa thanh toán hoặc đã hủy (khác Paid)',
+            'Chưa thanh toán hợp lệ',
             d.unpaidFees,
             'khoản',
           ),
           ReportRow(
             'Tổng hợp số tiền học phí',
-            'Tổng số tiền theo hệ thống (gồm khoản hủy)',
+            'Tổng phải thu hợp lệ',
             d.expectedAmount,
             'VNĐ',
           ),
@@ -158,16 +158,35 @@ class DashboardScreen extends StatelessWidget {
             d.paidAmount,
             'VNĐ',
           ),
-          ReportRow('Dòng tiền học phí', 'Tiền đang giữ', d.heldAmount, 'VNĐ'),
+          ReportRow(
+            'Tổng hợp số tiền học phí',
+            'Còn phải thu',
+            d.unpaidAmount,
+            'VNĐ',
+          ),
           ReportRow(
             'Dòng tiền học phí',
-            'Tiền đã chuyển',
+            'Chờ đối soát',
+            d.transferPendingAmount,
+            'VNĐ',
+          ),
+          ReportRow('Hoàn tiền', 'Chờ hoàn tiền', d.refundPendingAmount, 'VNĐ'),
+          ReportRow('Hoàn tiền', 'Đã hoàn tiền', d.refundedAmount, 'VNĐ'),
+          ReportRow(
+            'Dòng tiền học phí',
+            'Đã thu, chưa đối soát (Held)',
+            d.heldAmount,
+            'VNĐ',
+          ),
+          ReportRow(
+            'Dòng tiền học phí',
+            'Đã đối soát',
             d.transferredAmount,
             'VNĐ',
           ),
           ReportRow(
             'Tổng hợp số tiền học phí',
-            'Tỷ lệ đã thanh toán trên tổng số tiền hệ thống',
+            'Tỷ lệ thu học phí hợp lệ',
             d.expectedAmount > 0 ? d.paidAmount / d.expectedAmount * 100 : null,
             '%',
           ),

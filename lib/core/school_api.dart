@@ -640,6 +640,15 @@ class SchoolApi {
     body: {'amount': amount, 'reference': reference},
   );
 
+  Future<void> confirmSettlement(
+    int id, {
+    required num amount,
+    required String reference,
+  }) => _c.post(
+    '/api/admin/fees/$id/confirm-settlement',
+    body: {'amount': amount, 'reference': reference},
+  );
+
   Future<void> deleteFee(int id) => _c.delete('/api/admin/fees/$id');
 
   // ----- Báo cáo học phí -----

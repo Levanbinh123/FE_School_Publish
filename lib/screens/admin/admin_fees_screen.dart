@@ -8,7 +8,7 @@ import '../../widgets/form_sheet.dart';
 import '../business/refunds_screen.dart';
 import '../reconciliation_screen.dart';
 
-enum _FeeFilter { all, unpaid, paid, overdue, refund, cancelled }
+enum _FeeFilter { all, unpaid, paid, settlement, overdue, refund, cancelled }
 
 class AdminFeesScreen extends StatefulWidget {
   const AdminFeesScreen({super.key});
@@ -44,6 +44,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
       _FeeFilter.all => true,
       _FeeFilter.unpaid => f.isOutstanding,
       _FeeFilter.paid => f.isReceivable && f.isPaid,
+      _FeeFilter.settlement => f.canConfirmSettlement,
       _FeeFilter.overdue => f.overdue,
       _FeeFilter.refund => f.awaitingRefund || f.isRefunded,
       _FeeFilter.cancelled =>
@@ -88,6 +89,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
         final total = sum(active), paid = sum(active.where((f) => f.isPaid));
         final outstanding = sum(active.where((f) => f.isOutstanding));
         final cashRefund = sum(scope.where((f) => f.awaitingRefund));
+        final settlement = sum(scope.where((f) => f.canConfirmSettlement));
         final pageCount = (visible.length / _size).ceil();
         final page = pageCount == 0 ? 0 : _page.clamp(0, pageCount - 1).toInt();
         final shown = visible.skip(page * _size).take(_size);
@@ -169,6 +171,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                     _metric('Đã thu', paid, w),
                     _metric('Còn phải thu', outstanding, w),
                     _metric('Khoản phí chờ hoàn', cashRefund, w),
+                    _metric('Khoản chờ đối soát', settlement, w),
                   ],
                 );
               },
@@ -225,6 +228,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                   _FeeFilter.all: 'Tất cả',
                   _FeeFilter.unpaid: 'Chưa thu',
                   _FeeFilter.paid: 'Đã thu',
+                  _FeeFilter.settlement: 'Chờ đối soát',
                   _FeeFilter.overdue: 'Quá hạn',
                   _FeeFilter.refund: 'Hoàn tiền',
                   _FeeFilter.cancelled: 'Đã hủy',
@@ -269,6 +273,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                       DataColumn(label: Text('Hạn đóng')),
                       DataColumn(label: Text('Trạng thái')),
                       DataColumn(label: Text('Phương thức')),
+                      DataColumn(label: Text('Dòng tiền')),
                       DataColumn(label: Text('Chi tiết')),
                     ],
                     rows: [
@@ -306,6 +311,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                               ),
                             ),
                             DataCell(Text(f.methodLabel)),
+                            DataCell(Text(f.fundsLabel)),
                             DataCell(
                               IconButton(
                                 tooltip: 'Xem chi tiết',
@@ -424,6 +430,55 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
     }
   }
 
+  Future<void> _confirmSettlement() async {
+    if (_busy || !_fee.canConfirmSettlement) return;
+    final v = await showFormSheet(
+      context,
+      title: 'Xác nhận đối soát khoản thu',
+      note:
+          'Chỉ ghi nhận khi đã kiểm tra chứng từ thực tế của nhà trường. '
+          'Thao tác này không chuyển tiền và không thay thế sao kê ngân hàng. '
+          'Số tiền: ${fmtMoney(_fee.totalAmount)}.',
+      submitText: 'Xác nhận đã đối soát',
+      fields: [
+        const FieldSpec('reference', 'Mã chứng từ đối soát'),
+        FieldSpec(
+          'amount',
+          'Số tiền đối soát (VNĐ)',
+          kind: FieldKind.decimal,
+          min: 1,
+          initial: _fee.totalAmount,
+        ),
+      ],
+      validate: (v) {
+        if ((v['reference'] as String).trim().isEmpty ||
+            (v['reference'] as String).length > 80) {
+          return 'Nhập mã chứng từ tối đa 80 ký tự.';
+        }
+        if (v['amount'] != _fee.totalAmount)
+          return 'Số tiền không khớp học phí.';
+        return null;
+      },
+    );
+    if (v == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await SchoolApi.instance.confirmSettlement(
+        _fee.id,
+        amount: v['amount'] as num,
+        reference: v['reference'] as String,
+      );
+      final fresh = await SchoolApi.instance.feeById(_fee.id);
+      if (!mounted) return;
+      setState(() => _fee = fresh);
+      showSnack(context, 'Đã xác nhận đối soát khoản thu.');
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _editDue() async {
     final now = DateTime.now();
     final initial = _fee.dueDate.isAfter(now)
@@ -535,6 +590,17 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
               'Ngày hoàn',
               f.refundedAt == null ? '—' : fmtDateTime(f.refundedAt!),
             ),
+            _row(
+              'Ngày đối soát',
+              f.transferredAt == null ? '—' : fmtDateTime(f.transferredAt!),
+            ),
+            _row('Mã chứng từ đối soát', f.settlementReference ?? '—'),
+            if (f.canConfirmSettlement)
+              FilledButton.icon(
+                onPressed: _busy ? null : _confirmSettlement,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Xác nhận đối soát khoản thu'),
+              ),
             if (f.canPay)
               FilledButton.icon(
                 onPressed: _busy ? null : _confirmCash,

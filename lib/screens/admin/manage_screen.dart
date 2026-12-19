@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../business_screen.dart';
 
 import 'academic_catalog_screen.dart';
+import 'organization_screen.dart';
+import 'audit_logs_screen.dart';
 import 'academic_report_screen.dart';
 import 'catalog_screens.dart';
 import 'classes_screen.dart';
@@ -93,6 +95,14 @@ class ManageScreen extends StatelessWidget {
             AcademicCatalogScreen(isAdmin: isAdmin),
           ),
 
+          if (isAdmin)
+            tile(
+              Icons.account_tree_outlined,
+              'Khoa và bộ môn',
+              'Quản lý danh mục và gán ngành, giảng viên',
+              const OrganizationScreen(),
+            ),
+
           // ==================== LỚP HỌC ====================
           if (isAdmin) ...[
             tile(
@@ -139,6 +149,13 @@ class ManageScreen extends StatelessWidget {
           ],
 
           header('Nghiệp vụ'),
+          if (isAdmin)
+            tile(
+              Icons.history,
+              'Nhật ký thao tác',
+              'Tra cứu lịch sử xử lý của người dùng',
+              const AuditLogsScreen(),
+            ),
           tile(
             Icons.fact_check_outlined,
             'Nghiệp vụ bổ sung',
