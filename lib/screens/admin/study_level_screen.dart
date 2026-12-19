@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:excel/excel.dart';
+import 'package:excel/excel.dart'
+    show Excel, CellValue, IntCellValue, TextCellValue;
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
