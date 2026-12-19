@@ -1051,9 +1051,25 @@ class SchoolApi {
     'Đã xác nhận lớp học phần.',
   );
 
-  Future<String> cancelClassSession(int id) async => _msg(
-    await _c.post('/api/admin/class/session/$id/cancel'),
-    'Đã huỷ lớp học phần.',
+  Future<Map<String, dynamic>> classCancellationPreview(int id) async =>
+      Map<String, dynamic>.from(
+        await _c.get('/api/admin/class/session/$id/cancel-preview') as Map,
+      );
+
+  Future<String> cancelClassSession(
+    int id, {
+    required String reason,
+    required int expectedStudents,
+    required int expectedRefundCount,
+    required num expectedRefundAmount,
+  }) async => _msg(
+    await _c.post('/api/admin/class/session/$id/cancel', body: {
+      'reason': reason,
+      'expectedStudents': expectedStudents,
+      'expectedRefundCount': expectedRefundCount,
+      'expectedRefundAmount': expectedRefundAmount,
+    }),
+    'Đã hủy lớp và tạo thông báo email.',
   );
 
   Future<String> addStudentsToClassSession(

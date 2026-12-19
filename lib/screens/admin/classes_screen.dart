@@ -7,6 +7,7 @@ import '../../widgets/common.dart';
 import '../../widgets/crud.dart';
 import '../../widgets/form_sheet.dart';
 import '../../widgets/stat.dart';
+import 'school_email_screen.dart';
 
 // ============================ LỚP ============================
 
@@ -276,25 +277,66 @@ class ClassSessionsScreen extends StatelessWidget {
     AdminClassSession s,
     bool confirm,
   ) async {
+    if (!confirm) return _cancel(c, s);
     if (!await confirmDialog(
       c,
-      confirm ? 'Xác nhận lớp học phần' : 'Huỷ lớp học phần',
-      confirm
-          ? 'Xác nhận mở lớp "${s.className} - ${s.subjectName}" (${s.enrolledCount} sinh viên)?'
-          : 'Huỷ lớp "${s.className} - ${s.subjectName}"? Sinh viên đã đăng ký sẽ bị ảnh hưởng.',
-      okText: confirm ? 'Xác nhận' : 'Huỷ lớp',
-    )) {
+      'Xác nhận lớp học phần',
+      'Xác nhận mở lớp "${s.className} - ${s.subjectName}" (${s.enrolledCount} sinh viên)?',
+      okText: 'Xác nhận',
+    )) return false;
+    if (!c.mounted) return false;
+    return runAction(c, () => SchoolApi.instance.confirmClassSession(s.id));
+  }
+
+  Future<bool?> _cancel(BuildContext c, AdminClassSession s) async {
+    late final Map<String, dynamic> preview;
+    try {
+      preview = await SchoolApi.instance.classCancellationPreview(s.id);
+    } catch (e) {
+      if (c.mounted) showSnack(c, '$e', error: true);
       return false;
     }
-
     if (!c.mounted) return false;
-
-    return runAction(
+    final students = (preview['studentCount'] as num).toInt();
+    final refundCount = (preview['refundCount'] as num).toInt();
+    final refundAmount = preview['refundAmount'] as num;
+    final teacher = preview['hasTeacher'] == true;
+    final v = await showFormSheet(
       c,
-      () => confirm
-          ? SchoolApi.instance.confirmClassSession(s.id)
-          : SchoolApi.instance.cancelClassSession(s.id),
+      title: 'Hủy lớp học phần #${s.id}',
+      note: '${s.subjectName} · ${s.className}\n\n'
+          'Sinh viên bị ảnh hưởng: $students\n'
+          'Khoản học phí chờ hoàn: $refundCount\n'
+          'Tổng học phí dự kiến hoàn: ${fmtMoney(refundAmount)}\n'
+          'Email thông báo: $students sinh viên${teacher ? ' và 1 giảng viên' : ''}.\n\n'
+          'Số tiền trên tính theo học phí, không gồm các giao dịch nộp trùng. '
+          'Hệ thống chỉ tạo yêu cầu hoàn tiền, không tự chuyển tiền.',
+      submitText: 'Xác nhận hủy lớp',
+      fields: const [
+        FieldSpec('reason', 'Lý do hủy lớp', minLength: 5, maxLines: 4,
+            hint: 'VD: Không đủ số lượng sinh viên tối thiểu'),
+      ],
+      validate: (values) {
+        final reason = (values['reason'] as String).trim();
+        return reason.length < 5 || reason.length > 500
+            ? 'Lý do phải từ 5 đến 500 ký tự.'
+            : null;
+      },
     );
+    if (v == null || !c.mounted) return false;
+    final ok = await runAction(c, () => SchoolApi.instance.cancelClassSession(
+      s.id,
+      reason: (v['reason'] as String).trim(),
+      expectedStudents: students,
+      expectedRefundCount: refundCount,
+      expectedRefundAmount: refundAmount,
+    ));
+    if (ok && c.mounted) {
+      await Navigator.push(c, MaterialPageRoute(
+        builder: (_) => SchoolEmailScreen(classSessionId: s.id),
+      ));
+    }
+    return ok;
   }
 
   // ============================ THÊM SINH VIÊN ============================
@@ -528,7 +570,18 @@ class ClassSessionsScreen extends StatelessWidget {
         Icons.cancel,
         (c, s) => _confirm(c, s, false),
         danger: true,
-        visible: (s) => s.canConfirmOrCancel,
+        visible: (s) => const [0, 1, 2, 3, 7, 8, 9, 10].contains(s.status),
+      ),
+      RowAction<AdminClassSession>(
+        'Thông báo hủy lớp',
+        Icons.mail_outline,
+        (c, s) async {
+          await Navigator.push(c, MaterialPageRoute(
+            builder: (_) => SchoolEmailScreen(classSessionId: s.id),
+          ));
+          return false;
+        },
+        visible: (s) => s.status == 6,
       ),
     ],
   );

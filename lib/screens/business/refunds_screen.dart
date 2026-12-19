@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/form_sheet.dart';
+import '../admin/school_email_screen.dart';
 
 class RefundsScreen extends StatefulWidget {
   const RefundsScreen({super.key});
@@ -93,7 +94,7 @@ class _RefundsScreenState extends State<RefundsScreen> {
         body: {'reference': v['reference'], 'amount': r['amount']},
       );
       if (!mounted) return;
-      showSnack(context, 'Đã ghi nhận giao dịch hoàn tiền.');
+      showSnack(context, 'Đã ghi nhận hoàn tiền và tạo thông báo email.');
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -132,7 +133,13 @@ class _RefundsScreenState extends State<RefundsScreen> {
       title: const Text('Hoàn tiền học phí'),
       actions: [
         IconButton(
-          tooltip: 'Làm mới',
+          tooltip: 'Email xác nhận hoàn tiền',
+          onPressed: _busy ? null : () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const SchoolEmailScreen(eventType: 'RefundConfirmed'))),
+          icon: const Icon(Icons.mail_outline),
+        ),
+        IconButton(
+          tooltip: 'Làm mới
           onPressed: _busy ? null : _load,
           icon: const Icon(Icons.refresh),
         ),
