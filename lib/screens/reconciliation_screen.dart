@@ -4,6 +4,7 @@ import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/school_api.dart';
 import '../widgets/common.dart';
+import 'admin/settlement_review_screen.dart';
 
 class ReconciliationScreen extends StatefulWidget {
   const ReconciliationScreen({super.key});
@@ -143,6 +144,72 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
   List<String> flags(Map<String, dynamic> row) => (row['flags'] is List)
       ? (row['flags'] as List).map((v) => v.toString()).toList()
       : [];
+  String _status(dynamic status) => switch (status) {
+    'Paid' => 'Đã thu',
+    'Unpaid' => 'Chưa thu',
+    'Pending' => 'Đang xử lý',
+    'Overdue' => 'Quá hạn',
+    'Cancelled' => 'Đã hủy',
+    'NotReceived' => 'Chưa nhận tiền',
+    'Held' => 'Đã thu, chưa đối soát',
+    'TransferPending' => 'Chờ đối soát',
+    'Transferred' => 'Đã đối soát',
+    'RefundPending' => 'Chờ hoàn tiền',
+    'Refunded' => 'Đã hoàn tiền',
+    'Voided' => 'Đã hủy giao dịch',
+    'Failed' => 'Thất bại',
+    _ => '${status ?? "—"}',
+  };
+
+  Future<void> _review(Map<String, dynamic> row) async {
+    final id = (row['feeId'] as num).toInt();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SettlementReviewScreen(feeId: id)),
+    );
+    if (mounted) await load(page);
+  }
+
+  Widget _overview() => LayoutBuilder(
+    builder: (context, c) {
+      final columns = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 420 ? 2 : 1);
+      final w = (c.maxWidth - (columns - 1) * 10) / columns;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final e in labels.entries.where((e) => e.key != 'flaggedFees'))
+            SizedBox(
+              width: w,
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        e.value,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _money(sessionSummary[e.key]),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final visible = rows;
@@ -170,7 +237,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             key: ValueKey(selectedSession),
-            value: selectedSession,
+            initialValue: selectedSession,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Chọn học kỳ'),
             items: [
@@ -203,7 +270,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
                     selectedSession == null
                 ? null
                 : () => load(1),
-            child: const Text('Đối soát'),
+            child: const Text('Xem báo cáo đối soát'),
           ),
           if (busy) const LinearProgressIndicator(),
           if (error != null)
@@ -219,29 +286,29 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
               'Tổng hợp toàn học kỳ (trực tuyến và tiền mặt)',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-            for (final e in labels.entries.where((e) => e.key != 'flaggedFees'))
-              ListTile(
-                dense: true,
-                title: Text(e.value),
-                trailing: Text(_money(sessionSummary[e.key])),
-              ),
+            const SizedBox(height: 10),
+            _overview(),
+            const SizedBox(height: 10),
             Text(
-              'Hóa đơn tiền mặt: ${sessionSummary['cashFees']} • Chưa đối soát: ${sessionSummary['cashAwaiting']}',
+              'Phiếu thu tiền mặt: ${sessionSummary['cashFees']} • Chưa đối soát: ${sessionSummary['cashAwaiting']}',
             ),
-            const Text(
-              'Tổng hợp trang hiện tại (VND, trừ số lượng hóa đơn)',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            for (final e in labels.entries)
-              ListTile(
-                dense: true,
-                title: Text(e.value),
-                trailing: Text(
-                  e.key == 'flaggedFees'
-                      ? '${summary[e.key] ?? 0}'
-                      : _money(summary[e.key]),
-                ),
+            Card(
+              child: ExpansionTile(
+                title: const Text('Tổng hợp trang đang xem'),
+                children: [
+                  for (final e in labels.entries)
+                    ListTile(
+                      dense: true,
+                      title: Text(e.value),
+                      trailing: Text(
+                        e.key == 'flaggedFees'
+                            ? '${summary[e.key] ?? 0}'
+                            : _money(summary[e.key]),
+                      ),
+                    ),
+                ],
               ),
+            ),
             SwitchListTile(
               title: const Text('Chỉ hiện hóa đơn có cảnh báo trong học kỳ'),
               value: flaggedOnly,
@@ -272,36 +339,50 @@ class _ReconciliationScreenState extends State<ReconciliationScreen> {
               const Text('Không có hóa đơn phù hợp trên trang này.'),
             for (final r in visible)
               Card(
-                child: ExpansionTile(
-                  title: Text('Hóa đơn #${r['feeId']} — SV #${r['studentId']}'),
-                  subtitle: Text(
-                    '${r['status']} | ${r['fundsStatus']} | ${flags(r).length} cảnh báo',
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final e in detailLabels.entries)
-                      ListTile(
-                        dense: true,
-                        title: Text(e.value),
-                        trailing: Text(
-                          e.key == 'paymentMethod'
-                              ? '${r[e.key] ?? "—"}'
-                              : _money(r[e.key]),
-                        ),
+                    ListTile(
+                      title: Text(
+                        'Khoản phí #${r['feeId']} • SV #${r['studentId']}',
                       ),
-                    for (final flag in flags(r))
-                      ListTile(
-                        leading: const Icon(Icons.warning_amber),
-                        title: Text(warnings[flag] ?? flag),
+                      subtitle: Text(
+                        '${_status(r['status'])} · ${_status(r['fundsStatus'])} · ${flags(r).length} cảnh báo',
                       ),
-                    for (final p in asList(r['payments']))
-                      ListTile(
-                        title: Text(
-                          '${p['provider']} #${p['id']} — ${p['status']}',
-                        ),
-                        subtitle: Text(
-                          'Số tiền: ${_money(p['amount'])} | Mã: ${p['reference'] ?? "—"} | Ngày: ${p['paidAt'] ?? "—"}',
-                        ),
+                      trailing: FilledButton.tonal(
+                        onPressed: busy ? null : () => _review(r),
+                        child: const Text('Kiểm tra'),
                       ),
+                    ),
+                    ExpansionTile(
+                      title: const Text('Số liệu và giao dịch'),
+                      children: [
+                        for (final e in detailLabels.entries)
+                          ListTile(
+                            dense: true,
+                            title: Text(e.value),
+                            trailing: Text(
+                              e.key == 'paymentMethod'
+                                  ? '${r[e.key] ?? "—"}'
+                                  : _money(r[e.key]),
+                            ),
+                          ),
+                        for (final flag in flags(r))
+                          ListTile(
+                            leading: const Icon(Icons.warning_amber),
+                            title: Text(warnings[flag] ?? flag),
+                          ),
+                        for (final p in asList(r['payments']))
+                          ListTile(
+                            title: Text(
+                              '${p['provider']} #${p['id']} — ${_status(p['status'])}',
+                            ),
+                            subtitle: Text(
+                              'Số tiền: ${_money(p['amount'])} | Mã: ${p['reference'] ?? "—"} | Ngày: ${p['paidAt'] ?? "—"}',
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),

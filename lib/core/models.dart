@@ -406,6 +406,91 @@ class FeeItem {
   };
 }
 
+// Admin-only details. This is the local payment ledger, not a live bank statement.
+class SettlementTransactionItem {
+  final int id, studentId;
+  final String provider, status;
+  final String? method,
+      orderReference,
+      providerOrderId,
+      transactionReference,
+      refundReference;
+  final double amount;
+  final DateTime? createdAt, paidAt, refundedAt;
+
+  SettlementTransactionItem.fromJson(Map<String, dynamic> j)
+    : id = _i(j['id']),
+      studentId = _i(j['studentId']),
+      provider = j['provider'] as String? ?? '',
+      status = j['status'] as String? ?? '',
+      method = j['method'] as String?,
+      orderReference = j['orderReference'] as String?,
+      providerOrderId = j['providerOrderId'] as String?,
+      transactionReference = j['transactionReference'] as String?,
+      refundReference = j['refundReference'] as String?,
+      amount = _d(j['amount']),
+      createdAt = _dateOrNull(j['createdAt']),
+      paidAt = _dateOrNull(j['paidAt']),
+      refundedAt = _dateOrNull(j['refundedAt']);
+
+  String get providerLabel => switch (provider) {
+    'CASH' => 'Tiền mặt',
+    'SEPAY' => 'SePay',
+    'VNPAY' => 'VNPay',
+    _ => provider,
+  };
+  String get statusLabel => switch (status) {
+    'Paid' => 'Đã thanh toán',
+    'Pending' => 'Đang chờ',
+    'RefundPending' => 'Chờ hoàn tiền',
+    'Refunded' => 'Đã hoàn tiền',
+    'Failed' => 'Thất bại',
+    'Expired' => 'Hết hạn',
+    'Voided' => 'Đã hủy giao dịch',
+    'Cancelled' => 'Đã hủy',
+    _ => status,
+  };
+}
+
+class SettlementEvidenceItem {
+  final String fileName, contentType;
+  final int sizeBytes;
+  final DateTime? createdAt;
+  SettlementEvidenceItem.fromJson(Map<String, dynamic> j)
+    : fileName = j['fileName'] as String? ?? 'chung-tu',
+      contentType = j['contentType'] as String? ?? 'application/octet-stream',
+      sizeBytes = _i(j['sizeBytes']),
+      createdAt = _dateOrNull(j['createdAt']);
+}
+
+class SettlementReviewData {
+  final FeeItem fee;
+  final double? recordedAmount;
+  final bool canConfirm;
+  final String? blockReason;
+  final List<SettlementTransactionItem> transactions;
+  final SettlementEvidenceItem? evidence;
+
+  SettlementReviewData.fromJson(Map<String, dynamic> j)
+    : fee = FeeItem.fromJson(Map<String, dynamic>.from(j['fee'] as Map)),
+      recordedAmount = j['recordedAmount'] == null
+          ? null
+          : _d(j['recordedAmount']),
+      canConfirm = j['canConfirm'] == true,
+      blockReason = j['blockReason'] as String?,
+      transactions = asListDyn(j['transactions'])
+          .map(SettlementTransactionItem.fromJson)
+          .toList(),
+      evidence = j['evidence'] is Map
+          ? SettlementEvidenceItem.fromJson(
+              Map<String, dynamic>.from(j['evidence'] as Map),
+            )
+          : null;
+
+  double? get internalDifference =>
+      recordedAmount == null ? null : recordedAmount! - fee.totalAmount;
+}
+
 // ===================== ĐĂNG KÝ HỌC PHẦN =====================
 class ClassSessionItem {
   final int id;

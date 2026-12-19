@@ -7,6 +7,7 @@ import '../../widgets/common.dart';
 import '../../widgets/form_sheet.dart';
 import '../business/refunds_screen.dart';
 import '../reconciliation_screen.dart';
+import 'settlement_review_screen.dart';
 
 enum _FeeFilter { all, unpaid, paid, settlement, overdue, refund, cancelled }
 
@@ -20,6 +21,7 @@ class AdminFeesScreen extends StatefulWidget {
 class _AdminFeesScreenState extends State<AdminFeesScreen> {
   int _tick = 0;
   String _query = '';
+  final _searchController = TextEditingController();
   _FeeFilter _filter = _FeeFilter.all;
   int? _session;
   String _method = '';
@@ -50,6 +52,12 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
       _FeeFilter.cancelled =>
         f.isCancelled && !f.awaitingRefund && !f.isRefunded,
     };
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _refresh() {
@@ -116,6 +124,16 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                   icon: const Icon(Icons.add),
                   label: const Text('Tạo bổ sung học phí'),
                 ),
+                FilledButton.tonalIcon(
+                  onPressed: () => setState(() {
+                    _filter = _FeeFilter.settlement;
+                    _page = 0;
+                  }),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(
+                    'Chờ đối soát (${scope.where((f) => f.canConfirmSettlement).length})',
+                  ),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => _open(const RefundsScreen()),
                   icon: const Icon(Icons.receipt_long_outlined),
@@ -124,7 +142,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                 OutlinedButton.icon(
                   onPressed: () => _open(const ReconciliationScreen()),
                   icon: const Icon(Icons.balance_outlined),
-                  label: const Text('Đối soát'),
+                  label: const Text('Báo cáo đối soát'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _refresh,
@@ -160,9 +178,10 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, c) {
-                final w = c.maxWidth >= 900
-                    ? (c.maxWidth - 36) / 4
-                    : (c.maxWidth - 12) / 2;
+                final columns = c.maxWidth >= 1100
+                    ? 5
+                    : (c.maxWidth >= 540 ? 3 : 2);
+                final w = (c.maxWidth - 12 * (columns - 1)) / columns;
                 return Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -189,6 +208,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: TextField(
+                    controller: _searchController,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
                       hintText: 'Tên sinh viên, môn, mã phí hoặc giao dịch',
@@ -257,73 +277,211 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
                 ),
               )
             else
-              Card(
-                margin: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    columns: const [
-                      DataColumn(label: Text('Mã phí')),
-                      DataColumn(label: Text('Sinh viên')),
-                      DataColumn(label: Text('Môn học / học kỳ')),
-                      DataColumn(label: Text('Học phí gốc'), numeric: true),
-                      DataColumn(label: Text('Phí trễ hạn'), numeric: true),
-                      DataColumn(label: Text('Tổng tiền'), numeric: true),
-                      DataColumn(label: Text('Hạn đóng')),
-                      DataColumn(label: Text('Trạng thái')),
-                      DataColumn(label: Text('Phương thức')),
-                      DataColumn(label: Text('Dòng tiền')),
-                      DataColumn(label: Text('Chi tiết')),
-                    ],
-                    rows: [
-                      for (final f in shown)
-                        DataRow(
-                          cells: [
-                            DataCell(Text('#${f.id}')),
-                            DataCell(
-                              Text(f.studentName ?? 'SV #${f.studentId}'),
-                            ),
-                            DataCell(
-                              Text(
-                                '${f.subjectName}\n${f.sessionName ?? "HK #${f.sessionId}"}',
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 820) {
+                    return Column(
+                      children: [
+                        for (final f in shown)
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          f.studentName ?? 'SV #${f.studentId}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        fmtMoney(f.totalAmount),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    '#${f.id} • ${f.subjectName} • ${f.sessionName ?? "HK #${f.sessionId}"}',
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      StatusChip(
+                                        f.statusLabel,
+                                        Colors.grey.shade800,
+                                      ),
+                                      Text(f.fundsLabel),
+                                      Text(f.methodLabel),
+                                      Text('Hạn: ${fmtDate(f.dueDate)}'),
+                                    ],
+                                  ),
+                                  const Divider(),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            _open(FeeDetailScreen(fee: f)),
+                                        child: const Text('Chi tiết'),
+                                      ),
+                                      if (f.canConfirmSettlement)
+                                        FilledButton(
+                                          onPressed: () => _open(
+                                            SettlementReviewScreen(feeId: f.id),
+                                          ),
+                                          child: const Text('Đối soát'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            DataCell(Text(fmtMoney(f.amount))),
-                            DataCell(Text(fmtMoney(f.lateFee))),
-                            DataCell(
-                              Text(
-                                fmtMoney(f.totalAmount),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                          ),
+                      ],
+                    );
+                  }
+                  return Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columnSpacing: 18,
+                        horizontalMargin: 14,
+                        dataRowMinHeight: 64,
+                        dataRowMaxHeight: 84,
+                        columns: const [
+                          DataColumn(label: Text('Sinh viên / Mã phí')),
+                          DataColumn(label: Text('Môn học / Học kỳ')),
+                          DataColumn(label: Text('Tổng tiền'), numeric: true),
+                          DataColumn(label: Text('Hạn đóng')),
+                          DataColumn(label: Text('Thanh toán / Dòng tiền')),
+                          DataColumn(label: Text('Xử lý')),
+                        ],
+                        rows: [
+                          for (final f in shown)
+                            DataRow(
+                              cells: [
+                                DataCell(
+                                  SizedBox(
+                                    width: 155,
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          f.studentName ?? 'SV #${f.studentId}',
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          '#${f.id}',
+                                          style: const TextStyle(
+                                            color: Colors.black54,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                DataCell(
+                                  SizedBox(
+                                    width: 180,
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          f.subjectName,
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 2,
+                                        ),
+                                        Text(
+                                          f.sessionName ?? 'HK #${f.sessionId}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.black54,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    fmtMoney(f.totalAmount),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(Text(fmtDate(f.dueDate))),
+                                DataCell(
+                                  Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      StatusChip(
+                                        f.statusLabel,
+                                        f.awaitingRefund || f.overdue
+                                            ? Colors.orange.shade800
+                                            : f.isPaid && f.isReceivable
+                                            ? Colors.green.shade700
+                                            : Colors.grey.shade700,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${f.methodLabel} · ${f.fundsLabel}',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                DataCell(
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            _open(FeeDetailScreen(fee: f)),
+                                        child: const Text('Chi tiết'),
+                                      ),
+                                      if (f.canConfirmSettlement)
+                                        FilledButton(
+                                          onPressed: () => _open(
+                                            SettlementReviewScreen(feeId: f.id),
+                                          ),
+                                          child: const Text('Đối soát'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            DataCell(Text(fmtDate(f.dueDate))),
-                            DataCell(
-                              StatusChip(
-                                f.statusLabel,
-                                f.awaitingRefund || f.overdue
-                                    ? Colors.orange.shade800
-                                    : f.isPaid && f.isReceivable
-                                    ? Colors.green.shade700
-                                    : Colors.grey.shade700,
-                              ),
-                            ),
-                            DataCell(Text(f.methodLabel)),
-                            DataCell(Text(f.fundsLabel)),
-                            DataCell(
-                              IconButton(
-                                tooltip: 'Xem chi tiết',
-                                icon: const Icon(Icons.open_in_new),
-                                onPressed: () => _open(FeeDetailScreen(fee: f)),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             if (pageCount > 0)
               Row(
@@ -365,7 +523,7 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
             const SizedBox(height: 8),
             Text(
               fmtMoney(value),
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -430,52 +588,18 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
     }
   }
 
-  Future<void> _confirmSettlement() async {
-    if (_busy || !_fee.canConfirmSettlement) return;
-    final v = await showFormSheet(
+  Future<void> _reviewSettlement() async {
+    if (_busy) return;
+    await Navigator.push(
       context,
-      title: 'Xác nhận đối soát khoản thu',
-      note:
-          'Chỉ ghi nhận khi đã kiểm tra chứng từ thực tế của nhà trường. '
-          'Thao tác này không chuyển tiền và không thay thế sao kê ngân hàng. '
-          'Số tiền: ${fmtMoney(_fee.totalAmount)}.',
-      submitText: 'Xác nhận đã đối soát',
-      fields: [
-        const FieldSpec('reference', 'Mã chứng từ đối soát'),
-        FieldSpec(
-          'amount',
-          'Số tiền đối soát (VNĐ)',
-          kind: FieldKind.decimal,
-          min: 1,
-          initial: _fee.totalAmount,
-        ),
-      ],
-      validate: (v) {
-        if ((v['reference'] as String).trim().isEmpty ||
-            (v['reference'] as String).length > 80) {
-          return 'Nhập mã chứng từ tối đa 80 ký tự.';
-        }
-        if (v['amount'] != _fee.totalAmount)
-          return 'Số tiền không khớp học phí.';
-        return null;
-      },
+      MaterialPageRoute(builder: (_) => SettlementReviewScreen(feeId: _fee.id)),
     );
-    if (v == null || !mounted) return;
-    setState(() => _busy = true);
+    if (!mounted) return;
     try {
-      await SchoolApi.instance.confirmSettlement(
-        _fee.id,
-        amount: v['amount'] as num,
-        reference: v['reference'] as String,
-      );
       final fresh = await SchoolApi.instance.feeById(_fee.id);
-      if (!mounted) return;
-      setState(() => _fee = fresh);
-      showSnack(context, 'Đã xác nhận đối soát khoản thu.');
+      if (mounted) setState(() => _fee = fresh);
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -595,12 +719,15 @@ class _FeeDetailScreenState extends State<FeeDetailScreen> {
               f.transferredAt == null ? '—' : fmtDateTime(f.transferredAt!),
             ),
             _row('Mã chứng từ đối soát', f.settlementReference ?? '—'),
-            if (f.canConfirmSettlement)
-              FilledButton.icon(
-                onPressed: _busy ? null : _confirmSettlement,
-                icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('Xác nhận đối soát khoản thu'),
+            FilledButton.icon(
+              onPressed: _busy ? null : _reviewSettlement,
+              icon: const Icon(Icons.fact_check_outlined),
+              label: Text(
+                f.canConfirmSettlement
+                    ? 'Kiểm tra giao dịch và đối soát'
+                    : 'Xem giao dịch và chứng từ',
               ),
+            ),
             if (f.canPay)
               FilledButton.icon(
                 onPressed: _busy ? null : _confirmCash,

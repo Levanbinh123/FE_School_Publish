@@ -640,13 +640,29 @@ class SchoolApi {
     body: {'amount': amount, 'reference': reference},
   );
 
+  Future<SettlementReviewData> settlementReview(int id) async =>
+      SettlementReviewData.fromJson(
+        Map<String, dynamic>.from(
+          await _c.get('/api/admin/fees/$id/settlement-review') as Map,
+        ),
+      );
+
+  Future<Uint8List> settlementEvidence(int id) =>
+      _c.downloadBytes('/api/admin/fees/$id/settlement-evidence');
+
   Future<void> confirmSettlement(
     int id, {
     required num amount,
     required String reference,
-  }) => _c.post(
+    required Uint8List evidenceBytes,
+    required String evidenceName,
+  }) => _c.multipart(
+    'POST',
     '/api/admin/fees/$id/confirm-settlement',
-    body: {'amount': amount, 'reference': reference},
+    fields: {'amount': amount.toString(), 'reference': reference},
+    fileField: 'evidence',
+    fileBytes: evidenceBytes,
+    fileName: evidenceName,
   );
 
   Future<void> deleteFee(int id) => _c.delete('/api/admin/fees/$id');

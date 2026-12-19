@@ -77,6 +77,36 @@ class ApiClient {
     return _send(() => http.get(_uri(path, query), headers: _headers()));
   }
 
+  /// Authenticated binary download. Never decode an attachment as JSON/text.
+  Future<Uint8List> downloadBytes(String path) async {
+    final requestToken = token;
+    try {
+      final response = await http
+          .get(
+            _uri(path),
+            headers: {..._headers(), 'Accept': 'application/octet-stream'},
+          )
+          .timeout(AppConfig.timeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        _handle(response, requestToken);
+      }
+      if (!(response.headers['content-type'] ?? '').startsWith(
+            'application/octet-stream',
+          ) ||
+          response.bodyBytes.isEmpty ||
+          response.bodyBytes.length > 2 * 1024 * 1024) {
+        throw ApiException('Máy chủ không trả về chứng từ hợp lệ.');
+      }
+      return response.bodyBytes;
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException('Tải chứng từ quá lâu. Vui lòng thử lại.');
+    } catch (e) {
+      throw ApiException('Không thể tải chứng từ: $e');
+    }
+  }
+
   // ============================================================
   // POST
   // ============================================================
@@ -254,7 +284,14 @@ class ApiClient {
 
     // Other errors
     throw ApiException(
-      _extractMessage(data) ?? (data == null && body.trim().isNotEmpty && !body.trimLeft().startsWith('<') && body.length < 1000 ? body : null) ?? 'Lỗi máy chủ (${response.statusCode}).',
+      _extractMessage(data) ??
+          (data == null &&
+                  body.trim().isNotEmpty &&
+                  !body.trimLeft().startsWith('<') &&
+                  body.length < 1000
+              ? body
+              : null) ??
+          'Lỗi máy chủ (${response.statusCode}).',
       statusCode: response.statusCode,
     );
   }
