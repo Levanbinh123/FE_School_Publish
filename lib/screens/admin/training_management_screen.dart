@@ -1,18 +1,14 @@
-
-
 import 'package:flutter/material.dart';
 
 import 'academic_years_screen.dart';
 import 'sessions_screen.dart';
+import 'study_level_screen.dart';
 import 'tuition_rates_screen.dart';
 
 class TrainingManagementScreen extends StatelessWidget {
   final bool isAdmin;
 
-  const TrainingManagementScreen({
-    super.key,
-    required this.isAdmin,
-  });
+  const TrainingManagementScreen({super.key, required this.isAdmin});
 
   static const Color _primary = Color(0xFF343434);
   static const Color _background = Color(0xFFF6F6F6);
@@ -21,27 +17,17 @@ class TrainingManagementScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final tabs = <Tab>[
       if (isAdmin)
-        const Tab(
-          icon: Icon(Icons.calendar_month_outlined),
-          text: 'Năm học',
-        ),
-      const Tab(
-        icon: Icon(Icons.date_range_outlined),
-        text: 'Học kỳ',
-      ),
-      const Tab(
-        icon: Icon(Icons.payments_outlined),
-        text: 'Đơn giá tín chỉ',
-      ),
+        const Tab(icon: Icon(Icons.calendar_month_outlined), text: 'Năm học'),
+      const Tab(icon: Icon(Icons.date_range_outlined), text: 'Học kỳ'),
+      if (isAdmin)
+        const Tab(icon: Icon(Icons.school_outlined), text: 'Xét trình độ'),
+      const Tab(icon: Icon(Icons.payments_outlined), text: 'Đơn giá tín chỉ'),
     ];
 
     final pages = <Widget>[
-      if (isAdmin)
-        const AcademicYearsScreen(embedded: true),
-      SessionsScreen(
-        canManage: isAdmin,
-        embedded: true,
-      ),
+      if (isAdmin) const AcademicYearsScreen(embedded: true),
+      SessionsScreen(canManage: isAdmin, embedded: true),
+      if (isAdmin) const StudyLevelScreen(),
       const TuitionRatesScreen(embedded: true),
     ];
 
@@ -89,9 +75,7 @@ class TrainingManagementScreen extends StatelessWidget {
             tabs: tabs,
           ),
         ),
-        body: TabBarView(
-          children: pages,
-        ),
+        body: TabBarView(children: pages),
       ),
     );
   }
