@@ -23,11 +23,11 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
   String? _result, _error, _notice;
   String _appliedSearch = '';
   int _page = 1, _size = 25;
-  bool _busy = false, _ack = false, _initialized = false;
+  bool _busy = false, _initialized = false;
 
   static const labels = {
-    'up': 'Tăng trình độ',
-    'down': 'Giảm trình độ',
+    'up': 'Tăng năm',
+    'down': 'Giảm năm',
     'same': 'Giữ nguyên',
     'excluded': 'Không xét',
     'review': 'Cần kiểm tra',
@@ -56,7 +56,6 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
     setState(() {
       _busy = true;
       _error = null;
-      _ack = false;
     });
     try {
       await action();
@@ -88,7 +87,11 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
       _result = null;
       _page = 1;
       _session = list.isEmpty ? null : list.first.id;
+      _data = null;
       _initialized = true;
+      _search.clear();
+      _appliedSearch = '';
+      _notice = null;
     });
     await _fetch();
   });
@@ -152,16 +155,17 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
 
   Future<void> _confirm() async {
     final original = _data;
-    if (_busy || !_ack || original == null) return;
+    if (_busy || original == null || !_canConfirm(original)) return;
     final summary = _map(original['summary']);
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận toàn bộ danh sách hợp lệ'),
+        title: const Text('Xác nhận xét trình độ'),
         content: Text(
-          'Áp dụng toàn trường, không giới hạn bộ lọc hoặc trang hiện tại.\n'
-          'Tăng: ${summary['up']} • Giảm: ${summary['down']}\n'
-          'Bỏ qua ${summary['review']} trường hợp cần kiểm tra và ${summary['excluded']} trường hợp không xét.',
+          'Áp dụng cho toàn trường, không chỉ danh sách đang lọc.\n\n'
+          'Tăng năm: ${summary['up']} • Giảm năm: ${summary['down']}\n'
+          'Giữ nguyên: ${summary['same']}\n'
+          'Bỏ qua ${summary['review']} cần kiểm tra và ${summary['excluded']} không xét.',
         ),
         actions: [
           TextButton(
@@ -170,7 +174,7 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xác nhận'),
+            child: const Text('Xác nhận toàn trường'),
           ),
         ],
       ),
@@ -285,401 +289,595 @@ class _StudyLevelScreenState extends State<StudyLevelScreen> {
     );
   });
 
+  bool _canConfirm(Map<String, dynamic> data) {
+    final summary = _map(data['summary']);
+    final total = _num(summary['total']);
+    final review = _num(summary['review']);
+    final changed = _num(summary['up']) + _num(summary['down']);
+    final eligible = changed + _num(summary['same']);
+    // A fully excluded batch can still be completed. An all-review batch cannot.
+    if (total == 0) return false;
+    if (eligible == 0 && review > 0 && data['isPromoted'] != true) return false;
+    return data['isPromoted'] != true || changed > 0 || review > 0;
+  }
+
+  String _date(dynamic value, {bool time = false}) {
+    final parsed = value is DateTime ? value : DateTime.tryParse('$value');
+    if (parsed == null) return '—';
+    final d = parsed.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final date = '${two(d.day)}/${two(d.month)}/${d.year}';
+    return time ? '$date • ${two(d.hour)}:${two(d.minute)}' : date;
+  }
+
+  static const _ink = Color(0xFF242424);
+  static const _muted = Color(0xFF666666);
+  static const _line = Color(0xFFE4E4E4);
+
+  Color _resultColor(String? result) => switch (result) {
+    'up' => const Color(0xFF25623D),
+    'down' => const Color(0xFF9A4D12),
+    'review' => const Color(0xFFA04E00),
+    _ => _muted,
+  };
+
+  Widget _panel({required Widget child, EdgeInsetsGeometry? padding}) =>
+      Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: _line),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: padding,
+        child: child,
+      );
+
   Widget _dropdown<T>(
     String label,
-    T? value,
+    T value,
     List<DropdownMenuItem<T>> items,
     ValueChanged<T?> onChanged,
-  ) => SizedBox(
-    width: 240,
-    child: DropdownButtonFormField<T>(
-      value: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
+  ) => DropdownButtonFormField<T>(
+    key: ValueKey('$label:$value'),
+    value: value,
+    isExpanded: true,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+      isDense: true,
+    ),
+    items: items,
+    onChanged: _busy ? null : onChanged,
+  );
+
+  Widget _filters(Map<String, dynamic> data) {
+    final faculties = _list(data['faculties']);
+    final majors = _list(data['majors']);
+    final active = _faculty != null || _major != null;
+    return _panel(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final wide = width >= 540;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: wide ? width - 210 : width,
+                    child: TextField(
+                      controller: _search,
+                      enabled: !_busy,
+                      maxLength: 100,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _refresh(),
+                      decoration: InputDecoration(
+                        labelText: 'Tìm tên hoặc ID sinh viên',
+                        counterText: '',
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: IconButton(
+                          tooltip: 'Tìm kiếm',
+                          onPressed: _busy ? null : () => _refresh(),
+                          icon: const Icon(Icons.arrow_forward),
+                        ),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: wide ? 200 : width,
+                    child: _dropdown<String>(
+                      'Kết quả',
+                      _result ?? '',
+                      [
+                        const DropdownMenuItem(value: '', child: Text('Tất cả kết quả')),
+                        for (final e in labels.entries)
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                      (value) {
+                        setState(() => _result = value == null || value.isEmpty ? null : value);
+                        _refresh();
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          ExpansionTile(
+            key: const PageStorageKey('study-level-advanced-filters'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 4),
+            dense: true,
+            initiallyExpanded: active,
+            title: Text(active ? 'Lọc khoa / ngành (đang áp dụng)' : 'Lọc khoa / ngành'),
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth >= 540
+                      ? (constraints.maxWidth - 12) / 2
+                      : constraints.maxWidth;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: width,
+                        child: _dropdown<int>(
+                          'Khoa',
+                          _faculty ?? -1,
+                          [
+                            const DropdownMenuItem(value: -1, child: Text('Tất cả khoa')),
+                            for (final f in faculties)
+                              DropdownMenuItem(
+                                value: _num(f['facultyId']),
+                                child: Text('${f['name']}', overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          (value) {
+                            setState(() {
+                              _faculty = value == -1 ? null : value;
+                              _major = null;
+                            });
+                            _refresh();
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: width,
+                        child: _dropdown<int>(
+                          'Ngành',
+                          _major ?? -1,
+                          [
+                            const DropdownMenuItem(value: -1, child: Text('Tất cả ngành')),
+                            for (final m in majors.where((m) => _faculty == null || m['facultyId'] == _faculty))
+                              DropdownMenuItem(
+                                value: _num(m['majorId']),
+                                child: Text('${m['name']}', overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          (value) {
+                            setState(() => _major = value == -1 ? null : value);
+                            _refresh();
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+          if (active || _result != null || _appliedSearch.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        setState(() {
+                          _faculty = null;
+                          _major = null;
+                          _result = null;
+                          _search.clear();
+                        });
+                        _refresh();
+                      },
+                icon: const Icon(Icons.clear, size: 16),
+                label: const Text('Bỏ bộ lọc'),
+              ),
+            ),
+        ],
       ),
-      items: items,
-      onChanged: _busy ? null : onChanged,
+    );
+  }
+
+  Future<void> _showDetails(Map<String, dynamic> row) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('${row['name']}'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final entry in <String, Object?>{
+                'ID sinh viên': row['studentId'],
+                'Khoa': row['facultyName'],
+                'Ngành': row['majorName'],
+                'Chương trình đào tạo': row['curriculumVersion'],
+                'Thời gian đào tạo': '${row['duration'] ?? '—'} năm',
+                'Tín chỉ tích lũy': '${row['credits']}/${row['requiredCredits']}',
+                'Năm hiện tại': row['currentLevel'],
+                'Năm dự kiến': row['proposedLevel'],
+                'Kết quả': labels[row['result']],
+                'Lý do': row['reason'],
+              }.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(entry.key, style: const TextStyle(fontSize: 12, color: _muted)),
+                      const SizedBox(height: 3),
+                      Text('${entry.value ?? '—'}'),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Đóng')),
+      ],
     ),
   );
 
-  Widget _report(
-    String title,
-    List<Map<String, dynamic>> groups, {
-    required bool faculty,
-  }) => ExpansionTile(
-    title: Text(title),
-    initiallyExpanded: faculty,
-    children: [
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          columns: const [
-            DataColumn(label: Text('Tên')),
-            DataColumn(label: Text('Tổng')),
-            DataColumn(label: Text('Tăng')),
-            DataColumn(label: Text('Giảm')),
-            DataColumn(label: Text('Giữ')),
-            DataColumn(label: Text('Không xét')),
-            DataColumn(label: Text('Kiểm tra')),
-          ],
-          rows: groups.map((g) {
-            final s = _map(g['summary']);
-            return DataRow(
-              cells: [
-                DataCell(
-                  Text(
-                    faculty
-                        ? '${g['name']}'
-                        : '${g['facultyName']} / ${g['name']}',
+  Widget _studentName(Map<String, dynamic> row) => InkWell(
+    onTap: () => _showDetails(row),
+    borderRadius: BorderRadius.circular(4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${row['name']}',
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.underline,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text('ID: ${row['studentId']}', style: const TextStyle(fontSize: 12, color: _muted)),
+        if ((row['majorName'] ?? '').toString().isNotEmpty)
+          Text('${row['majorName']}', style: const TextStyle(fontSize: 12, color: _muted)),
+      ],
+    ),
+  );
+
+  Widget _yearChange(Map<String, dynamic> row) => Text(
+    '${row['currentLevel']}  →  ${row['proposedLevel'] ?? '—'}',
+    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+  );
+
+  Widget _resultCell(Map<String, dynamic> row) {
+    final result = row['result'] as String?;
+    final reason = (row['reason'] ?? '').toString();
+    final color = _resultColor(result);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: color.withAlpha(16),
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Text(
+            labels[result] ?? '—',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+          ),
+        ),
+        if ((result == 'review' || result == 'excluded') && reason.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Text(reason, style: const TextStyle(fontSize: 12, color: _muted)),
+        ],
+      ],
+    );
+  }
+
+  Widget _cell(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    child: child,
+  );
+
+  Widget _results(List<Map<String, dynamic>> rows) => _panel(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        if (rows.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(28),
+            child: Center(child: Text('Không có sinh viên phù hợp.')),
+          );
+        }
+        if (constraints.maxWidth < 690) {
+          return Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1, color: _line),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _studentName(rows[i]),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 20,
+                        runSpacing: 8,
+                        children: [
+                          Text('Tín chỉ: ${rows[i]['credits']}/${rows[i]['requiredCredits']}'),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Năm: '),
+                              _yearChange(rows[i]),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _resultCell(rows[i]),
+                    ],
                   ),
-                  onTap: _busy
-                      ? null
-                      : () {
-                          setState(() {
-                            _faculty = _num(g['facultyId']);
-                            _major = faculty ? null : _num(g['majorId']);
-                          });
-                          _refresh();
-                        },
                 ),
-                for (final key in [
-                  'total',
-                  'up',
-                  'down',
-                  'same',
-                  'excluded',
-                  'review',
-                ])
-                  DataCell(Text('${s[key]}')),
               ],
-            );
-          }).toList(),
+            ],
+          );
+        }
+        return Table(
+          columnWidths: const {
+            0: FlexColumnWidth(2.6),
+            1: FlexColumnWidth(1),
+            2: FlexColumnWidth(1.25),
+            3: FlexColumnWidth(2.35),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          border: const TableBorder(horizontalInside: BorderSide(color: _line)),
+          children: [
+            TableRow(
+              decoration: const BoxDecoration(
+                color: Color(0xFFF4F4F4),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
+              ),
+              children: [
+                for (final label in ['Sinh viên', 'Tín chỉ', 'Năm cũ → mới', 'Kết quả'])
+                  _cell(Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+              ],
+            ),
+            for (final row in rows)
+              TableRow(
+                children: [
+                  _cell(_studentName(row)),
+                  _cell(Text('${row['credits']}/${row['requiredCredits']}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                  _cell(_yearChange(row)),
+                  _cell(_resultCell(row)),
+                ],
+              ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _pagination(Map<String, dynamic> data) {
+    final pages = _num(data['pages']);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('${data['total']} sinh viên', style: const TextStyle(color: _muted)),
+        IconButton(
+          tooltip: 'Trang trước',
+          onPressed: _busy || _page <= 1
+              ? null
+              : () {
+                  _page--;
+                  _refresh(resetPage: false);
+                },
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Text('Trang $_page / $pages'),
+        IconButton(
+          tooltip: 'Trang sau',
+          onPressed: _busy || _page >= pages
+              ? null
+              : () {
+                  _page++;
+                  _refresh(resetPage: false);
+                },
+          icon: const Icon(Icons.chevron_right),
+        ),
+        DropdownButton<int>(
+          value: _size,
+          items: [
+            for (final size in [25, 50, 100])
+              DropdownMenuItem(value: size, child: Text('$size dòng/trang')),
+          ],
+          onChanged: _busy
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() => _size = value);
+                  _refresh();
+                },
+        ),
+      ],
+    );
+  }
+
+  Widget _message(String message, {required bool error}) => _panel(
+    padding: const EdgeInsets.all(12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(error ? Icons.error_outline : Icons.check_circle_outline,
+            color: error ? const Color(0xFFAC2929) : const Color(0xFF25623D)),
+        const SizedBox(width: 10),
+        Expanded(child: SelectableText(message)),
+      ],
+    ),
+  );
+
+  Widget _footer(Map<String, dynamic> data) {
+    final stats = _map(data['summary']);
+    final changed = _num(stats['up']) + _num(stats['down']);
+    final review = _num(stats['review']);
+    final canConfirm = _canConfirm(data);
+    final done = data['isPromoted'] == true && changed == 0 && review == 0;
+    final message = done
+        ? 'Đã hoàn tất xét trình độ'
+        : _num(stats['total']) == 0
+        ? 'Không có sinh viên để xét.'
+        : !canConfirm
+        ? 'Cần kiểm tra dữ liệu trước khi xác nhận.'
+        : '$changed sinh viên thay đổi năm học • Áp dụng toàn trường';
+    return Material(
+      color: Colors.white,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: _line))),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          width: double.infinity,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final text = Text(message, style: const TextStyle(fontSize: 13, color: _muted));
+              final action = FilledButton.icon(
+                onPressed: _busy || !canConfirm ? null : _confirm,
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Xác nhận xét trình độ'),
+              );
+              if (constraints.maxWidth < 560) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [text, const SizedBox(height: 6), action],
+                );
+              }
+              return Row(children: [Expanded(child: text), const SizedBox(width: 12), action]);
+            },
+          ),
         ),
       ),
-    ],
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    final summary = _map(data?['summary']);
-    final faculties = _list(data?['faculties']);
-    final majors = _list(data?['majors']);
-    final rows = _list(data?['rows']);
-    final pages = _num(data?['pages']);
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final session = _sessions.isEmpty ? null : _sessions.first;
+    return Column(
       children: [
-        Text(
-          'Xét trình độ năm đào tạo',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Tính theo tín chỉ tích lũy đến học kỳ đã hoàn thành mới nhất. Xác nhận cập nhật toàn trường, không phụ thuộc bộ lọc.',
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _dropdown<int>(
-              'Học kỳ',
-              _session,
-              [
-                for (final s in _sessions)
-                  DropdownMenuItem(
-                    value: s.id,
-                    child: Text(
-                      '${s.name} • ${s.academicYear}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              (v) {
-                setState(() {
-                  _session = v;
-                  _faculty = null;
-                  _major = null;
-                  _result = null;
-                  _data = null;
-                });
-                _refresh();
-              },
-            ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _initialize,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tải lại'),
-            ),
-            if (data != null)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _export,
-                icon: const Icon(Icons.download),
-                label: const Text('Xuất Excel'),
-              ),
-          ],
-        ),
-        if (_busy)
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: LinearProgressIndicator(),
-          ),
-        if (_notice != null)
-          Padding(padding: const EdgeInsets.all(8), child: Text(_notice!)),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_error!, style: const TextStyle(color: Colors.red)),
-          ),
-        if (!_busy && _initialized && _sessions.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Chưa có học kỳ đã hoàn thành.'),
-          ),
-        if (data != null) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+        if (_busy) const LinearProgressIndicator(minHeight: 3),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
             children: [
-              for (final entry in {
-                'total': 'Tổng sinh viên',
-                ...labels,
-              }.entries)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(entry.value),
-                        Text(
-                          '${summary[entry.key] ?? 0}',
-                          style: Theme.of(context).textTheme.headlineSmall,
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Text('Xét trình độ', style: Theme.of(context).textTheme.headlineSmall),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _initialize,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Làm mới'),
+                      ),
+                      if (data != null)
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _export,
+                          icon: const Icon(Icons.download, size: 18),
+                          label: const Text('Excel'),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
-            ],
-          ),
-          Text(
-            data['isPromoted'] == true
-                ? 'Đã hoàn tất xét • ${data['promotedAt'] ?? ''}'
-                : 'Chưa hoàn tất xét hoặc còn trường hợp cần kiểm tra',
-          ),
-          Card(
-            child: Column(
-              children: [
-                _report(
-                  'Thống kê theo khoa (toàn trường)',
-                  faculties,
-                  faculty: true,
-                ),
-                _report(
-                  'Thống kê theo ngành (toàn trường)',
-                  majors,
-                  faculty: false,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _dropdown<int>(
-                'Khoa',
-                _faculty,
-                [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Tất cả khoa'),
-                  ),
-                  for (final f in faculties)
-                    DropdownMenuItem(
-                      value: _num(f['facultyId']),
-                      child: Text(
-                        '${f['name']}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
                 ],
-                (v) {
-                  setState(() {
-                    _faculty = v;
-                    _major = null;
-                  });
-                  _refresh();
-                },
               ),
-              _dropdown<int>(
-                'Ngành',
-                _major,
-                [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Tất cả ngành'),
-                  ),
-                  for (final m in majors.where(
-                    (m) => _faculty == null || m['facultyId'] == _faculty,
-                  ))
-                    DropdownMenuItem(
-                      value: _num(m['majorId']),
-                      child: Text(
-                        '${m['name']}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                (v) {
-                  setState(() => _major = v);
-                  _refresh();
-                },
-              ),
-              _dropdown<String>(
-                'Kết quả',
-                _result,
-                [
-                  const DropdownMenuItem(value: null, child: Text('Tất cả')),
-                  for (final e in labels.entries)
-                    DropdownMenuItem(value: e.key, child: Text(e.value)),
-                ],
-                (v) {
-                  setState(() => _result = v);
-                  _refresh();
-                },
-              ),
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _search,
-                  enabled: !_busy,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên hoặc ID sinh viên',
-                    counterText: '',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() => _ack = false),
-                  onSubmitted: (_) => _refresh(),
-                ),
-              ),
-              OutlinedButton(
-                onPressed: _busy ? null : () => _refresh(),
-                child: const Text('Tìm'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Kết quả lọc: ${data['total']} sinh viên'),
-          Card(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('ID')),
-                  DataColumn(label: Text('Họ tên')),
-                  DataColumn(label: Text('Khoa/ngành')),
-                  DataColumn(label: Text('CTĐT')),
-                  DataColumn(label: Text('Năm cũ')),
-                  DataColumn(label: Text('TC tích lũy')),
-                  DataColumn(label: Text('Năm mới')),
-                  DataColumn(label: Text('Kết quả')),
-                  DataColumn(label: Text('Lý do')),
-                ],
-                rows: rows
-                    .map(
-                      (r) => DataRow(
-                        cells: [
-                          DataCell(Text('${r['studentId']}')),
-                          DataCell(Text('${r['name']}')),
-                          DataCell(
-                            Text('${r['facultyName']} / ${r['majorName']}'),
-                          ),
-                          DataCell(Text('${r['curriculumVersion']}')),
-                          DataCell(Text('${r['currentLevel']}')),
-                          DataCell(
-                            Text('${r['credits']}/${r['requiredCredits']}'),
-                          ),
-                          DataCell(Text('${r['proposedLevel'] ?? '—'}')),
-                          DataCell(Text(labels[r['result']] ?? '—')),
-                          DataCell(Text('${r['reason']}')),
+              const SizedBox(height: 12),
+              if (session != null)
+                _panel(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${session.name} • ${session.academicYear}',
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text('Kết thúc: ${_date(session.end)}', style: const TextStyle(color: _muted, fontSize: 13)),
                         ],
                       ),
-                    )
-                    .toList(),
-              ),
-            ),
-          ),
-          Wrap(
-            spacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              IconButton(
-                onPressed: _busy || _page <= 1
-                    ? null
-                    : () {
-                        _page--;
-                        _refresh(resetPage: false);
-                      },
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Text('Trang $_page / $pages'),
-              IconButton(
-                onPressed: _busy || _page >= pages
-                    ? null
-                    : () {
-                        _page++;
-                        _refresh(resetPage: false);
-                      },
-                icon: const Icon(Icons.chevron_right),
-              ),
-              DropdownButton<int>(
-                value: _size,
-                items: [
-                  for (final size in [25, 50, 100])
-                    DropdownMenuItem(
-                      value: size,
-                      child: Text('$size dòng/trang'),
-                    ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (v) {
-                        if (v != null) {
-                          setState(() => _size = v);
-                          _refresh();
-                        }
-                      },
-              ),
+                      if (data != null)
+                        Text(
+                          data['isPromoted'] == true
+                              ? 'Đã xét: ${_date(data['promotedAt'], time: true)}'
+                              : 'Chưa hoàn tất xét',
+                          style: TextStyle(
+                            color: data['isPromoted'] == true ? _resultColor('up') : _muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (_notice != null) ...[
+                const SizedBox(height: 10),
+                _message(_notice!, error: false),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                _message(_error!, error: true),
+              ],
+              if (!_busy && _initialized && _sessions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: Text('Chưa có học kỳ đã hoàn thành.')),
+                ),
+              if (data != null) ...[
+                const SizedBox(height: 12),
+                _filters(data),
+                const SizedBox(height: 12),
+                const Text('Danh sách sinh viên', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                _results(_list(data['rows'])),
+                _pagination(data),
+              ] else if (_busy && !_initialized)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: Text('Đang tải dữ liệu...')),
+                ),
             ],
           ),
-          const Divider(),
-          CheckboxListTile(
-            value: _ack,
-            onChanged: _busy ? null : (v) => setState(() => _ack = v == true),
-            title: const Text(
-              'Đã kiểm tra và đồng ý cập nhật tất cả trường hợp hợp lệ trên toàn trường.',
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              onPressed: _busy || !_ack || _num(summary['total']) == 0
-                  ? null
-                  : _confirm,
-              icon: const Icon(Icons.check),
-              label: const Text('Xác nhận hàng loạt'),
-            ),
-          ),
-        ],
+        ),
+        if (data != null) _footer(data),
       ],
     );
   }
