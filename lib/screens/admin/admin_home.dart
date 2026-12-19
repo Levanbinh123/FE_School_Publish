@@ -8,7 +8,7 @@ import '../account_screen.dart';
 import 'admin_fees_screen.dart';
 import 'dashboard_screen.dart';
 import 'manage_screen.dart';
-import 'tuition_report_screen.dart';
+import 'reports_screen.dart';
 
 class AdminHome extends StatefulWidget {
   const AdminHome({super.key});
@@ -439,7 +439,7 @@ class _AdminHomeState extends State<AdminHome> {
     final pages = <Widget>[
       const DashboardScreen(),
       const AdminFeesScreen(),
-      const TuitionReportScreen(),
+      ReportsScreen(isAdmin: isAdmin),
       ManageScreen(isAdmin: isAdmin),
       AccountScreen(session: session),
     ];

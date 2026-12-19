@@ -523,6 +523,7 @@ class DashboardData {
 
 /// Báo cáo học phí: dùng cho cả "tổng quan" và "theo học kỳ".
 class TuitionReport {
+  final DateTime? generatedAt;
   final String? sessionName;
   final String? academicYear;
   final int totalFees,
@@ -542,7 +543,8 @@ class TuitionReport {
   final double sePayAmount;
 
   TuitionReport.fromJson(Map<String, dynamic> j)
-    : sessionName = j['sessionName'] as String?,
+    : generatedAt = _dateOrNull(j['generatedAt']),
+      sessionName = j['sessionName'] as String?,
       academicYear = j['academicYear'] as String?,
       totalFees = _i(j['totalFees']),
       totalStudents = _i(j['totalStudents']),
@@ -964,6 +966,7 @@ class SessionReport {
   final int totalStudents;
   final int completedStudents;
   final int failedStudents;
+  final int? failedScoreStudents;
   final int droppedStudents;
   final int paymentExpiredStudents;
   final int pendingEnrollments;
@@ -989,6 +992,9 @@ class SessionReport {
       totalStudents = _i(j['totalStudents']),
       completedStudents = _i(j['completedStudents']),
       failedStudents = _i(j['failedStudents']),
+      failedScoreStudents = j['failedScoreStudents'] == null
+          ? null
+          : _i(j['failedScoreStudents']),
       droppedStudents = _i(j['droppedStudents']),
       paymentExpiredStudents = _i(j['paymentExpiredStudents']),
       pendingEnrollments = _i(j['pendingEnrollments']),

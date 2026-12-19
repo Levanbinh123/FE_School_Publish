@@ -49,13 +49,19 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
             builder: (context, snap) {
               final sessions = snap.data ?? const <SessionItem>[];
               if (snap.hasError) {
-                return Row(children: [
-                  const Expanded(child: Text('Không tải được danh sách học kỳ.')),
-                  TextButton(
-                    onPressed: () => setState(() { _sessions = _loadSessions(); }),
-                    child: const Text('Thử lại'),
-                  ),
-                ]);
+                return Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Không tải được danh sách học kỳ.'),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _sessions = _loadSessions();
+                      }),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                );
               }
               return Align(
                 alignment: Alignment.centerLeft,
@@ -71,17 +77,24 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                       isDense: true,
                     ),
                     items: [
-                      const DropdownMenuItem(value: -1, child: Text('Tổng quan toàn trường')),
+                      const DropdownMenuItem(
+                        value: -1,
+                        child: Text('Tổng quan toàn trường'),
+                      ),
                       for (final s in sessions)
                         DropdownMenuItem(
                           value: s.id,
-                          child: Text('${s.name} – ${s.academicYear}',
-                            overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            '${s.name} – ${s.academicYear}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                     ],
                     onChanged: snap.connectionState != ConnectionState.done
                         ? null
-                        : (v) => setState(() { _sessionId = v == -1 ? null : v; }),
+                        : (v) => setState(() {
+                            _sessionId = v == -1 ? null : v;
+                          }),
                   ),
                 ),
               );
@@ -96,42 +109,151 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
               final all = _sessionId == null;
               final scope = all
                   ? 'Toàn trường'
-                  : '${r.sessionName ?? 'Học kỳ #$_sessionId'} ${r.academicYear ?? ''}'.trim();
+                  : '${r.sessionName ?? 'Học kỳ #$_sessionId'} ${r.academicYear ?? ''}'
+                        .trim();
               return ReportSheet(
                 title: 'Báo cáo học phí',
                 scope: scope,
-                filePrefix: all ? 'BaoCaoHocPhi_ToanTruong' : 'BaoCaoHocPhi_HK$_sessionId',
+                filePrefix: all
+                    ? 'BaoCaoHocPhi_ToanTruong'
+                    : 'BaoCaoHocPhi_HK$_sessionId',
                 reload: reload,
+                generatedAt: r.generatedAt,
                 saveExcel: widget.saveExcel,
                 rows: [
-                  ReportRow('Số tiền', 'Học phí gốc', r.totalAmount, 'VNĐ'),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Học phí gốc',
+                    r.totalAmount,
+                    'VNĐ',
+                  ),
                   if (all)
-                    ReportRow('Số tiền', 'Phí trễ hạn', r.totalLateFee, 'VNĐ'),
-                  ReportRow('Số tiền', 'Tổng số tiền cần thu', r.expectedAmount, 'VNĐ'),
-                  ReportRow('Số tiền', 'Đã thu', r.paidAmount, 'VNĐ'),
-                  ReportRow('Số tiền', 'Chưa thu (theo API)', r.unpaidAmount, 'VNĐ'),
+                    ReportRow(
+                      'Tổng hợp số tiền học phí',
+                      'Phí trễ hạn',
+                      r.totalLateFee,
+                      'VNĐ',
+                    ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Tổng số tiền cần thu',
+                    r.expectedAmount,
+                    'VNĐ',
+                  ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Đã thu',
+                    r.paidAmount,
+                    'VNĐ',
+                  ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Còn phải thu',
+                    r.unpaidAmount,
+                    'VNĐ',
+                  ),
                   if (all)
-                    ReportRow('Số tiền', 'Quá hạn', r.overdueAmount, 'VNĐ'),
-                  ReportRow('Số tiền', 'Tỷ lệ thu học phí',
-                    r.expectedAmount > 0 ? r.paidAmount / r.expectedAmount * 100 : null, '%'),
-                  ReportRow('Khoản phí', 'Tổng khoản phí', r.totalFees, 'khoản'),
-                  ReportRow('Khoản phí', 'Sinh viên có khoản phí', r.totalStudents, 'người'),
-                  ReportRow('Khoản phí', 'Đã thanh toán', r.paidFees, 'khoản'),
-                  ReportRow('Khoản phí', 'Chưa thanh toán', r.unpaidFees, 'khoản'),
+                    ReportRow(
+                      'Tổng hợp số tiền học phí',
+                      'Quá hạn',
+                      r.overdueAmount,
+                      'VNĐ',
+                    ),
+                  ReportRow(
+                    'Tổng hợp số tiền học phí',
+                    'Tỷ lệ thu học phí',
+                    r.expectedAmount > 0
+                        ? r.paidAmount / r.expectedAmount * 100
+                        : null,
+                    '%',
+                  ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    'Tổng khoản phí',
+                    r.totalFees,
+                    'khoản',
+                  ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    'Sinh viên có khoản phí',
+                    r.totalStudents,
+                    'người',
+                  ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    'Đã thanh toán',
+                    r.paidFees,
+                    'khoản',
+                  ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    all
+                        ? 'Chưa thanh toán (Unpaid)'
+                        : 'Chưa thanh toán (khác Paid)',
+                    r.unpaidFees,
+                    'khoản',
+                  ),
                   if (all)
-                    ReportRow('Khoản phí', 'Đang chờ thanh toán', r.pendingFees, 'khoản'),
-                  ReportRow('Khoản phí', 'Quá hạn', r.overdueFees, 'khoản'),
-                  ReportRow('Dòng tiền', 'Đang giữ', r.heldAmount, 'VNĐ'),
-                  ReportRow('Dòng tiền', 'Đã chuyển', r.transferredAmount, 'VNĐ'),
+                    ReportRow(
+                      'Thống kê khoản phí',
+                      'Đang chờ thanh toán',
+                      r.pendingFees,
+                      'khoản',
+                    ),
+                  ReportRow(
+                    'Thống kê khoản phí',
+                    'Quá hạn',
+                    r.overdueFees,
+                    'khoản',
+                  ),
+                  ReportRow(
+                    'Đối soát dòng tiền',
+                    'Đang giữ',
+                    r.heldAmount,
+                    'VNĐ',
+                  ),
+                  ReportRow(
+                    'Đối soát dòng tiền',
+                    'Đã chuyển',
+                    r.transferredAmount,
+                    'VNĐ',
+                  ),
                   if (all) ...[
-                    ReportRow('Dòng tiền', 'Chờ chuyển', r.transferPendingAmount, 'VNĐ'),
-                    ReportRow('Dòng tiền', 'Chờ hoàn tiền', r.refundPendingAmount, 'VNĐ'),
-                    ReportRow('Dòng tiền', 'Đã hoàn tiền', r.refundedAmount, 'VNĐ'),
-                    ReportRow('SePay', 'Giao dịch đã thanh toán', r.sePayCount, 'giao dịch'),
-                    ReportRow('SePay', 'Số tiền đã thanh toán', r.sePayAmount, 'VNĐ'),
+                    ReportRow(
+                      'Đối soát dòng tiền',
+                      'Chờ chuyển',
+                      r.transferPendingAmount,
+                      'VNĐ',
+                    ),
+                    ReportRow(
+                      'Đối soát dòng tiền',
+                      'Chờ hoàn tiền',
+                      r.refundPendingAmount,
+                      'VNĐ',
+                    ),
+                    ReportRow(
+                      'Đối soát dòng tiền',
+                      'Đã hoàn tiền',
+                      r.refundedAmount,
+                      'VNĐ',
+                    ),
+                    ReportRow(
+                      'Giao dịch SePay',
+                      'Giao dịch đã thanh toán',
+                      r.sePayCount,
+                      'giao dịch',
+                    ),
+                    ReportRow(
+                      'Giao dịch SePay',
+                      'Số tiền đã thanh toán',
+                      r.sePayAmount,
+                      'VNĐ',
+                    ),
                   ],
                 ],
-                note: all ? null : 'Báo cáo học kỳ chỉ hiển thị các chỉ tiêu mà API học kỳ cung cấp.',
+                note: all
+                    ? 'Các khoản phí đã hủy không được tính vào tổng phải thu. Khoản quá hạn là một phần của khoản chưa thu; không cộng gộp hai chỉ tiêu. Tiền hoàn lại được báo cáo riêng.'
+                    : 'Các khoản phí đã hủy không được tính vào tổng phải thu. Khoản quá hạn nằm trong khoản chưa thanh toán. Các chỉ tiêu không do API học kỳ cung cấp được ẩn.',
               );
             },
           ),

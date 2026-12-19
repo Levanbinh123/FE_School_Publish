@@ -3,233 +3,382 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/school_api.dart';
 import '../../widgets/common.dart';
-import '../../widgets/stat.dart';
+import '../../widgets/report_sheet.dart';
 
-String _fmtNum(double? v) => v == null ? '—' : v.toStringAsFixed(2);
-String _pct(double v) => '${v.toStringAsFixed(1)}%';
+const _scoreNote =
+    'Điểm trung bình và GPA trung bình được tính trên các lượt học phần đã chốt điểm theo API; '
+    'không phải GPA tích lũy của từng sinh viên. Tỷ lệ đạt/rớt tính trên các lượt đã chốt điểm. '
+    'Khi chưa có điểm đã chốt, tỷ lệ không áp dụng (—).';
 
-/// Báo cáo học tập của một năm học (kèm từng học kỳ).
-class AcademicYearReportScreen extends StatelessWidget {
+List<ReportRow> _sessionRows(SessionReport s, {String? section}) {
+  String group(String title) => section == null ? title : '$section · $title';
+  return [
+    ReportRow(
+      group('Lớp học phần'),
+      'Tổng lớp học phần',
+      s.totalClasses,
+      'lớp',
+    ),
+    ReportRow(group('Lớp học phần'), 'Đang học', s.inProgressClasses, 'lớp'),
+    ReportRow(group('Lớp học phần'), 'Hoàn thành', s.completedClasses, 'lớp'),
+    ReportRow(group('Lớp học phần'), 'Đã hủy', s.cancelledClasses, 'lớp'),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Sinh viên có đăng ký (không trùng)',
+      s.totalStudents,
+      'người',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Tổng lượt đăng ký học phần',
+      s.totalEnrollments,
+      'lượt',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Đã đăng ký hoặc đã được duyệt',
+      s.pendingEnrollments,
+      'lượt',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Hoàn thành học phần (trạng thái)',
+      s.completedStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Không đạt (trạng thái đăng ký)',
+      s.failedStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Đã bỏ học phần',
+      s.droppedStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Sinh viên và đăng ký'),
+      'Quá hạn đóng phí',
+      s.paymentExpiredStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Số lượt học phần đã chốt điểm',
+      s.totalFinalizedScores,
+      'lượt',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Đăng ký đã duyệt còn thiếu điểm chốt',
+      s.missingFinalizedScores,
+      'lượt',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Đạt (điểm tổng kết từ 4/10)',
+      s.passedStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Không đạt (điểm tổng kết dưới 4/10)',
+      s.failedScoreStudents,
+      'lượt',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Điểm tổng kết trung bình (thang 10)',
+      s.averageTotalScore,
+      'điểm',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'GPA trung bình (thang 4)',
+      s.averageGpa,
+      'điểm',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Tỷ lệ đạt',
+      s.totalFinalizedScores > 0 ? s.passRate : null,
+      '%',
+    ),
+    ReportRow(
+      group('Kết quả học tập đã chốt'),
+      'Tỷ lệ không đạt',
+      s.totalFinalizedScores > 0 ? s.failRate : null,
+      '%',
+    ),
+  ];
+}
+
+class SessionReportBody extends StatelessWidget {
+  const SessionReportBody({super.key, required this.session});
+  final SessionItem session;
+
+  @override
+  Widget build(BuildContext context) => AsyncBody<SessionReport>(
+    load: () => SchoolApi.instance.sessionReport(session.id),
+    builder: (context, s, reload) => ReportSheet(
+      title: 'Báo cáo học tập học kỳ',
+      scope:
+          '${session.name} · Năm học ${session.academicYear} · ${session.statusName}',
+      filePrefix: 'BaoCaoHocTap_HK${session.id}',
+      reload: reload,
+      rows: _sessionRows(s),
+      note: _scoreNote,
+    ),
+  );
+}
+
+class AcademicYearReportBody extends StatelessWidget {
+  const AcademicYearReportBody({super.key, required this.year});
   final AcademicYearItem year;
-  const AcademicYearReportScreen({super.key, required this.year});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Báo cáo năm ${year.displayName}')),
-    body: AsyncBody<AcademicYearReport>(
-      load: () => SchoolApi.instance.academicYearReport(year.id),
-      builder: (context, r, reload) => ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
-        children: [
-          StatGrid([
-            StatItem(
-              'Học kỳ',
-              '${r.completedSessions}/${r.totalSessions}',
-              Icons.date_range,
-            ),
-            StatItem('Lớp học phần', '${r.totalClasses}', Icons.class_),
-            StatItem('Sinh viên', '${r.totalStudents}', Icons.groups),
-            StatItem('Lượt đăng ký', '${r.totalEnrollments}', Icons.how_to_reg),
-            StatItem(
-              'Đạt',
-              '${r.passedStudents}',
-              Icons.check_circle,
-              color: Colors.green.shade700,
-            ),
-            StatItem(
-              'Không đạt',
-              '${r.failedStudents}',
-              Icons.cancel,
-              color: Colors.red.shade700,
-            ),
-            StatItem('Bỏ học phần', '${r.droppedStudents}', Icons.exit_to_app),
-            StatItem(
-              'Quá hạn đóng phí',
-              '${r.paymentExpiredStudents}',
-              Icons.money_off,
-            ),
-            StatItem('Điểm TB', _fmtNum(r.averageTotalScore), Icons.grade),
-            StatItem('GPA TB', _fmtNum(r.averageGpa), Icons.school),
-          ]),
-          const SizedBox(height: 12),
-          ProgressCard(
-            title: 'Tỷ lệ đạt',
-            leftText: '${r.passedStudents} đạt',
-            rightText: _pct(r.passRate),
-            fraction: r.passRate / 100,
+  Widget build(BuildContext context) => AsyncBody<AcademicYearReport>(
+    load: () => SchoolApi.instance.academicYearReport(year.id),
+    builder: (context, r, reload) {
+      final sessions = [...r.sessions]
+        ..sort((a, b) => a.semesterNumber.compareTo(b.semesterNumber));
+      final graded = r.passedStudents + r.failedStudents;
+      return ReportSheet(
+        title: 'Báo cáo học tập năm học',
+        scope: '${year.displayName} · ${year.statusName}',
+        filePrefix: 'BaoCaoHocTap_Nam${year.id}',
+        reload: reload,
+        rows: [
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Tổng học kỳ',
+            r.totalSessions,
+            'học kỳ',
           ),
-          const SectionTitle('Theo học kỳ'),
-          if (r.sessions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Năm học này chưa có học kỳ.'),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Học kỳ đã hoàn thành',
+            r.completedSessions,
+            'học kỳ',
+          ),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Tổng lớp học phần',
+            r.totalClasses,
+            'lớp',
+          ),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Sinh viên có đăng ký (không trùng trong năm)',
+            r.totalStudents,
+            'người',
+          ),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Tổng lượt đăng ký học phần',
+            r.totalEnrollments,
+            'lượt',
+          ),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Đã bỏ học phần',
+            r.droppedStudents,
+            'lượt',
+          ),
+          ReportRow(
+            'Quy mô đào tạo cả năm',
+            'Quá hạn đóng phí',
+            r.paymentExpiredStudents,
+            'lượt',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'Số lượt học phần đã chốt điểm',
+            graded,
+            'lượt',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'Đạt (điểm tổng kết từ 4/10)',
+            r.passedStudents,
+            'lượt',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'Không đạt (điểm tổng kết dưới 4/10)',
+            r.failedStudents,
+            'lượt',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'Điểm tổng kết trung bình (thang 10)',
+            r.averageTotalScore,
+            'điểm',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'GPA trung bình (thang 4)',
+            r.averageGpa,
+            'điểm',
+          ),
+          ReportRow(
+            'Kết quả học tập cả năm',
+            'Tỷ lệ đạt',
+            graded > 0 ? r.passRate : null,
+            '%',
+          ),
+          for (final s in sessions)
+            ..._sessionRows(
+              s,
+              section: 'Học kỳ ${s.semesterNumber} – ${s.sessionName}',
             ),
-          for (final s in r.sessions) _SessionReportCard(s),
         ],
-      ),
-    ),
+        note:
+            '$_scoreNote ${sessions.isEmpty ? 'Năm học chưa có học kỳ.' : 'Phần cuối trình bày chi tiết từng học kỳ; không cộng số sinh viên của các học kỳ để suy ra số sinh viên cả năm.'}',
+      );
+    },
   );
 }
 
-class _SessionReportCard extends StatelessWidget {
-  final SessionReport s;
-  const _SessionReportCard(this.s);
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      title: Text(s.sessionName),
-      subtitle: Text(
-        'Học kỳ ${s.semesterNumber} • ${s.status} • '
-        'đạt ${_pct(s.passRate)}',
-      ),
-      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      expandedCrossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _kv(
-          'Lớp học phần',
-          '${s.totalClasses} (xong ${s.completedClasses}, đang học ${s.inProgressClasses}, huỷ ${s.cancelledClasses})',
-        ),
-        _kv(
-          'Sinh viên / lượt đăng ký',
-          '${s.totalStudents} / ${s.totalEnrollments}',
-        ),
-        _kv('Chờ duyệt', '${s.pendingEnrollments}'),
-        _kv(
-          'Hoàn thành / không đạt / bỏ',
-          '${s.completedStudents} / ${s.failedStudents} / ${s.droppedStudents}',
-        ),
-        _kv('Quá hạn đóng phí', '${s.paymentExpiredStudents}'),
-        _kv(
-          'Điểm đã chốt',
-          '${s.totalFinalizedScores} (còn thiếu ${s.missingFinalizedScores})',
-        ),
-        _kv(
-          'Điểm TB / GPA TB',
-          '${_fmtNum(s.averageTotalScore)} / ${_fmtNum(s.averageGpa)}',
-        ),
-        _kv('Tỷ lệ đạt / rớt', '${_pct(s.passRate)} / ${_pct(s.failRate)}'),
-      ],
-    ),
-  );
-
-  Widget _kv(String k, String v) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 4,
-          child: Text(k, style: const TextStyle(color: Colors.grey)),
-        ),
-        Expanded(flex: 5, child: Text(v, textAlign: TextAlign.right)),
-      ],
-    ),
-  );
-}
-
-/// Chọn học kỳ -> xem báo cáo học tập của học kỳ đó.
-class SessionReportListScreen extends StatelessWidget {
-  const SessionReportListScreen({super.key});
-
+/// Keep the existing entry points from Quản lý and Năm học.
+class AcademicYearReportScreen extends StatelessWidget {
+  const AcademicYearReportScreen({super.key, required this.year});
+  final AcademicYearItem year;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Báo cáo học tập')),
-    body: AsyncBody<List<SessionItem>>(
-      load: () async {
-        final l = await SchoolApi.instance.sessions();
-        l.sort((a, b) => b.start.compareTo(a.start));
-        return l;
-      },
-      builder: (context, items, reload) {
-        if (items.isEmpty) return const EmptyView('Chưa có học kỳ nào');
-        return ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(12),
-          itemCount: items.length,
-          itemBuilder: (context, i) {
-            final s = items[i];
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.analytics)),
-                title: Text(s.name),
-                subtitle: Text('${s.academicYear} • ${s.statusName}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SessionReportScreen(session: s),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ),
+    appBar: AppBar(title: const Text('Báo cáo năm học')),
+    body: AcademicYearReportBody(year: year),
   );
 }
 
 class SessionReportScreen extends StatelessWidget {
-  final SessionItem session;
   const SessionReportScreen({super.key, required this.session});
-
+  final SessionItem session;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(session.name)),
-    body: AsyncBody<SessionReport>(
-      load: () => SchoolApi.instance.sessionReport(session.id),
-      builder: (context, s, reload) => ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
+    appBar: AppBar(title: const Text('Báo cáo học kỳ')),
+    body: SessionReportBody(session: session),
+  );
+}
+
+class SessionReportListScreen extends StatelessWidget {
+  const SessionReportListScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Báo cáo học tập')),
+    body: const AcademicSessionPicker(),
+  );
+}
+
+class AcademicSessionPicker extends StatelessWidget {
+  const AcademicSessionPicker({super.key});
+  @override
+  Widget build(BuildContext context) => _AcademicPicker<SessionItem>(
+    load: () async {
+      final items = [...await SchoolApi.instance.sessions()];
+      items.sort((a, b) => b.start.compareTo(a.start));
+      return items;
+    },
+    label: 'Học kỳ báo cáo',
+    itemLabel: (s) => '${s.name} – ${s.academicYear}',
+    emptyText: 'Chưa có học kỳ.',
+    body: (s) => SessionReportBody(key: ValueKey(s.id), session: s),
+  );
+}
+
+class AcademicYearPicker extends StatelessWidget {
+  const AcademicYearPicker({super.key});
+  @override
+  Widget build(BuildContext context) => _AcademicPicker<AcademicYearItem>(
+    load: () async {
+      final items = [...await SchoolApi.instance.academicYears()];
+      items.sort((a, b) => b.startDate.compareTo(a.startDate));
+      return items;
+    },
+    label: 'Năm học báo cáo',
+    itemLabel: (y) => y.displayName,
+    emptyText: 'Chưa có năm học.',
+    body: (y) => AcademicYearReportBody(key: ValueKey(y.id), year: y),
+  );
+}
+
+class _AcademicPicker<T> extends StatefulWidget {
+  const _AcademicPicker({
+    required this.load,
+    required this.label,
+    required this.itemLabel,
+    required this.emptyText,
+    required this.body,
+  });
+  final Future<List<T>> Function() load;
+  final String label;
+  final String Function(T) itemLabel;
+  final String emptyText;
+  final Widget Function(T) body;
+
+  @override
+  State<_AcademicPicker<T>> createState() => _AcademicPickerState<T>();
+}
+
+class _AcademicPickerState<T> extends State<_AcademicPicker<T>> {
+  late Future<List<T>> _items = widget.load();
+  int _selected = 0;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<T>>(
+    future: _items,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError) {
+        return ErrorView(
+          message: '${snapshot.error}',
+          onRetry: () => setState(() {
+            _items = widget.load();
+            _selected = 0;
+          }),
+        );
+      }
+      final items = snapshot.data ?? <T>[];
+      if (items.isEmpty) return EmptyView(widget.emptyText);
+      final index = _selected < items.length ? _selected : 0;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          StatGrid([
-            StatItem('Lớp học phần', '${s.totalClasses}', Icons.class_),
-            StatItem('Đang học', '${s.inProgressClasses}', Icons.play_circle),
-            StatItem('Hoàn thành', '${s.completedClasses}', Icons.done_all),
-            StatItem('Đã huỷ', '${s.cancelledClasses}', Icons.block),
-            StatItem('Sinh viên', '${s.totalStudents}', Icons.groups),
-            StatItem('Lượt đăng ký', '${s.totalEnrollments}', Icons.how_to_reg),
-            StatItem(
-              'Chờ duyệt',
-              '${s.pendingEnrollments}',
-              Icons.hourglass_top,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: DropdownButtonFormField<int>(
+                  key: ValueKey(index),
+                  initialValue: index,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: widget.label),
+                  items: [
+                    for (var i = 0; i < items.length; i++)
+                      DropdownMenuItem(
+                        value: i,
+                        child: Text(
+                          widget.itemLabel(items[i]),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (n) {
+                    if (n != null) setState(() => _selected = n);
+                  },
+                ),
+              ),
             ),
-            StatItem(
-              'Quá hạn đóng phí',
-              '${s.paymentExpiredStudents}',
-              Icons.money_off,
-            ),
-            StatItem(
-              'Đạt',
-              '${s.passedStudents}',
-              Icons.check_circle,
-              color: Colors.green.shade700,
-            ),
-            StatItem(
-              'Không đạt',
-              '${s.failedStudents}',
-              Icons.cancel,
-              color: Colors.red.shade700,
-            ),
-            StatItem('Điểm TB', _fmtNum(s.averageTotalScore), Icons.grade),
-            StatItem('GPA TB', _fmtNum(s.averageGpa), Icons.school),
-          ]),
-          const SizedBox(height: 12),
-          ProgressCard(
-            title: 'Tỷ lệ đạt',
-            leftText: '${s.passedStudents} đạt / ${s.failedStudents} rớt',
-            rightText: _pct(s.passRate),
-            fraction: s.passRate / 100,
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Điểm đã chốt: ${s.totalFinalizedScores} • còn thiếu ${s.missingFinalizedScores}',
-            style: TextStyle(color: Theme.of(context).hintColor),
-          ),
+          Expanded(child: widget.body(items[index])),
         ],
-      ),
-    ),
+      );
+    },
   );
 }
