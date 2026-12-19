@@ -1,4 +1,5 @@
 import '../business_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -108,7 +109,7 @@ class _AdminHomeState extends State<AdminHome> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    isAdmin ? 'Cổng quản trị viên' : 'Cổng kế toán',
+                    'Cổng quản trị viên',
                     style: const TextStyle(
                       color: _secondaryTextColor,
                       fontSize: 12,
@@ -257,7 +258,7 @@ class _AdminHomeState extends State<AdminHome> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        isAdmin ? 'Admin Portal' : 'Accountant Portal',
+                        'Admin Portal',
                         style: const TextStyle(
                           fontSize: 12,
                           color: _secondaryTextColor,
@@ -329,7 +330,7 @@ class _AdminHomeState extends State<AdminHome> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                isAdmin ? 'Admin Portal' : 'Accountant Portal',
+                'Admin Portal',
                 style: const TextStyle(
                   fontSize: 12,
                   color: _secondaryTextColor,
@@ -389,7 +390,13 @@ class _AdminHomeState extends State<AdminHome> {
       ),
 
       actions: [
- IconButton(tooltip: 'Nghiệp vụ bổ sung', icon: const Icon(Icons.fact_check_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BusinessScreen(role: isAdmin ? 'Admin' : 'Accountant')))),
+        IconButton(
+          tooltip: 'Nghiệp vụ bổ sung',
+          icon: const Icon(Icons.fact_check_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => BusinessScreen(role: 'Admin')),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.only(right: 18),
           child: Center(
@@ -411,7 +418,7 @@ class _AdminHomeState extends State<AdminHome> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    isAdmin ? 'Admin' : 'Kế toán',
+                    'Admin',
                     style: const TextStyle(
                       color: _textColor,
                       fontSize: 12,

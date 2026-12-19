@@ -27,28 +27,28 @@ class AuthProvider extends ChangeNotifier {
   /// Khôi phục phiên đăng nhập đã lưu (nếu có).
   Future<void> init() async {
     try {
-    final prefs = await SharedPreferences.getInstance();
-    ApiClient.instance.baseUrl =
-        kReleaseMode ? AppConfig.defaultBaseUrl :
-        (prefs.getString(_kBaseUrl) ?? AppConfig.defaultBaseUrl);
-    ApiClient.instance.onUnauthorized = _handleExpired;
+      final prefs = await SharedPreferences.getInstance();
+      ApiClient.instance.baseUrl = kReleaseMode
+          ? AppConfig.defaultBaseUrl
+          : (prefs.getString(_kBaseUrl) ?? AppConfig.defaultBaseUrl);
+      ApiClient.instance.onUnauthorized = _handleExpired;
 
-    final token = prefs.getString(_kToken);
-    if (token != null && !_isExpired(token)) {
-      session = UserSession(
-        token: token,
-        userId: prefs.getString(_kUserId) ?? '',
-        email: prefs.getString(_kEmail) ?? '',
-        fullName: prefs.getString(_kName),
-        roles: prefs.getStringList(_kRoles) ?? [],
-      );
-      if (session!.isStudent || session!.isTeacher || session!.isStaff) {
-        ApiClient.instance.token = token;
-      } else {
-        session = null;
-        ApiClient.instance.clearToken();
+      final token = prefs.getString(_kToken);
+      if (token != null && !_isExpired(token)) {
+        session = UserSession(
+          token: token,
+          userId: prefs.getString(_kUserId) ?? '',
+          email: prefs.getString(_kEmail) ?? '',
+          fullName: prefs.getString(_kName),
+          roles: prefs.getStringList(_kRoles) ?? [],
+        );
+        if (session!.hasSupportedRoles) {
+          ApiClient.instance.token = token;
+        } else {
+          session = null;
+          ApiClient.instance.clearToken();
+        }
       }
-    }
     } catch (_) {
       session = null;
       ApiClient.instance.clearToken();
@@ -77,26 +77,29 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final s = await SchoolApi.instance.login(email.trim(), password);
-      if (!s.isStudent && !s.isTeacher && !s.isStaff) {
-        error = 'Tài khoản "${s.roles.join(', ')}" không có quyền dùng ứng dụng này. '
-            'App dành cho Sinh viên, Giáo viên, Quản trị và Kế toán.';
+      if (!s.hasSupportedRoles) {
+        error =
+            'Tài khoản "${s.roles.join(', ')}" không có quyền dùng ứng dụng này. '
+            'App dành cho Sinh viên, Giáo viên và Quản trị.';
         return false;
       }
       session = s;
       ApiClient.instance.token = s.token;
       try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kToken, s.token);
-      await prefs.setString(_kUserId, s.userId);
-      await prefs.setString(_kEmail, s.email);
-      await prefs.setString(_kName, s.fullName ?? '');
-      await prefs.setStringList(_kRoles, s.roles);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kToken, s.token);
+        await prefs.setString(_kUserId, s.userId);
+        await prefs.setString(_kEmail, s.email);
+        await prefs.setString(_kName, s.fullName ?? '');
+        await prefs.setStringList(_kRoles, s.roles);
       } catch (_) {
         // Phiên hiện tại vẫn dùng được nếu trình duyệt chặn lưu trữ.
       }
       return true;
     } on ApiException catch (e) {
-      error = e.statusCode == 401 ? 'Email hoặc mật khẩu không đúng.' : e.message;
+      error = e.statusCode == 401
+          ? 'Email hoặc mật khẩu không đúng.'
+          : e.message;
       return false;
     } catch (_) {
       error = 'Không thể đăng nhập. Vui lòng thử lại.';

@@ -366,7 +366,7 @@ class _PagedScreenState<T> extends State<_PagedScreen<T>> {
 // ============================================================
 
 class StudentsListScreen extends StatelessWidget {
-  /// Admin: thêm / sửa / xoá. Kế toán: chỉ xem.
+  /// Admin: thêm / sửa / xoá.
   final bool canManage;
 
   const StudentsListScreen({super.key, this.canManage = false});
@@ -395,8 +395,7 @@ class StudentsListScreen extends StatelessWidget {
     final v = await showFormSheet(
       context,
       title: 'Thêm sinh viên',
-      note:
-          'Hệ thống tự tạo tài khoản đăng nhập bằng email và mật khẩu bên dưới.',
+      note: 'Hệ thống tự tạo tài khoản đăng nhập bằng email và mật khẩu bên dưới.',
       fields: [
         const FieldSpec('first', 'Họ và tên đệm'),
         const FieldSpec('last', 'Tên'),
@@ -1018,30 +1017,3 @@ class _AssignTeachersScreenState extends State<AssignTeachersScreen> {
 }
 
 // ============================================================
-// TẠO TÀI KHOẢN KẾ TOÁN
-// ============================================================
-
-/// Admin tạo tài khoản Kế toán mới.
-Future<void> showCreateAccountant(BuildContext context) async {
-  final v = await showFormSheet(
-    context,
-    title: 'Tạo tài khoản kế toán',
-    fields: const [
-      FieldSpec('name', 'Họ và tên'),
-      FieldSpec('email', 'Email đăng nhập', kind: FieldKind.email),
-      FieldSpec(
-        'pwd',
-        'Mật khẩu (tối thiểu 6 ký tự)',
-        kind: FieldKind.password,
-        minLength: 6,
-      ),
-    ],
-  );
-
-  if (v == null || !context.mounted) return;
-
-  await runAction(
-    context,
-    () => SchoolApi.instance.createAccountant(v['name'], v['email'], v['pwd']),
-  );
-}

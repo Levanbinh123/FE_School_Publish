@@ -34,27 +34,32 @@ class SchoolApi {
 
   // ======================= LỊCH =======================
 
-  Future<List<ScheduleItem>> mySchedule() async => asList(
-    await _c.get('/api/Schedule/my'),
-  ).map(ScheduleItem.fromJson).toList();
+  Future<List<ScheduleItem>> mySchedule() async =>
+      asList(await _c.get('/api/Schedule/my'))
+          .map(ScheduleItem.fromJson)
+          .toList();
 
-  Future<List<ScheduleItem>> myTeachingSchedule() async => asList(
-    await _c.get('/api/Schedule/my-teaching'),
-  ).map(ScheduleItem.fromJson).toList();
+  Future<List<ScheduleItem>> myTeachingSchedule() async =>
+      asList(await _c.get('/api/Schedule/my-teaching'))
+          .map(ScheduleItem.fromJson)
+          .toList();
 
   // ======================= STUDENT =======================
 
-  Future<List<StudentScoreViewModel>> myScores() async => asList(
-    await _c.get('/api/student/scores'),
-  ).map(StudentScoreViewModel.fromJson).toList();
+  Future<List<StudentScoreViewModel>> myScores() async =>
+      asList(await _c.get('/api/student/scores'))
+          .map(StudentScoreViewModel.fromJson)
+          .toList();
 
-  Future<List<AttendanceItem>> myAttendance() async => asList(
-    await _c.get('/api/student/attendance'),
-  ).map(AttendanceItem.fromJson).toList();
+  Future<List<AttendanceItem>> myAttendance() async =>
+      asList(await _c.get('/api/student/attendance'))
+          .map(AttendanceItem.fromJson)
+          .toList();
 
-  Future<List<AssignmentItem>> myAssignments() async => asList(
-    await _c.get('/api/student/assignments'),
-  ).map(AssignmentItem.fromJson).toList();
+  Future<List<AssignmentItem>> myAssignments() async =>
+      asList(await _c.get('/api/student/assignments'))
+          .map(AssignmentItem.fromJson)
+          .toList();
 
   Future<AssignmentItem> myAssignment(int id) async => AssignmentItem.fromJson(
     Map<String, dynamic>.from(await _c.get('/api/student/assignments/$id')),
@@ -103,9 +108,10 @@ class SchoolApi {
 
   // ======================= HỌC PHÍ SINH VIÊN =======================
 
-  Future<List<FeeItem>> myFees() async => asList(
-    unwrapData(await _c.get('/api/student/fees')),
-  ).map(FeeItem.fromJson).toList();
+  Future<List<FeeItem>> myFees() async =>
+      asList(unwrapData(await _c.get('/api/student/fees')))
+          .map(FeeItem.fromJson)
+          .toList();
 
   Future<String> createVnPayUrl(int feeId) async {
     final res = await _c.post('/api/student/fees/$feeId/payment/vnpay');
@@ -178,9 +184,9 @@ class SchoolApi {
       list = res['students'] ?? res['data'] ?? res['Students'] ?? res['Data'];
     }
 
-    return asList(
-      list,
-    ).map((json) => AttendanceStudent.fromJson(json)).toList();
+    return asList(list)
+        .map((json) => AttendanceStudent.fromJson(json))
+        .toList();
   }
 
   /// Lưu điểm danh hàng loạt.
@@ -273,13 +279,15 @@ class SchoolApi {
 
   // ======================= TEACHER: BÀI TẬP =======================
 
-  Future<List<AssignmentItem>> teacherAssignments() async => asList(
-    await _c.get('/api/teacher/assignments'),
-  ).map(AssignmentItem.fromJson).toList();
+  Future<List<AssignmentItem>> teacherAssignments() async =>
+      asList(await _c.get('/api/teacher/assignments'))
+          .map(AssignmentItem.fromJson)
+          .toList();
 
-  Future<List<TeacherClassSession>> teacherClassSessions() async => asList(
-    await _c.get('/api/teacher/assignments/class-sessions'),
-  ).map(TeacherClassSession.fromJson).toList();
+  Future<List<TeacherClassSession>> teacherClassSessions() async =>
+      asList(await _c.get('/api/teacher/assignments/class-sessions'))
+          .map(TeacherClassSession.fromJson)
+          .toList();
 
   Future<List<TeacherStudent>> classSessionStudents(int classSessionId) async =>
       asList(
@@ -334,9 +342,10 @@ class SchoolApi {
   Future<void> deleteAssignment(int id) =>
       _c.delete('/api/teacher/assignments/$id');
 
-  Future<List<SubmissionItem>> submissions(int assignmentId) async => asList(
-    await _c.get('/api/teacher/assignments/$assignmentId/submissions'),
-  ).map(SubmissionItem.fromJson).toList();
+  Future<List<SubmissionItem>> submissions(int assignmentId) async =>
+      asList(await _c.get('/api/teacher/assignments/$assignmentId/submissions'))
+          .map(SubmissionItem.fromJson)
+          .toList();
 
   Future<AssignmentSummary> assignmentSummary(int assignmentId) async =>
       AssignmentSummary.fromJson(
@@ -361,9 +370,9 @@ class SchoolApi {
   Future<List<StudentScoreViewModel>> teacherScores() async {
     final res = await _c.get('/api/teacher/scores');
 
-    return asList(
-      res,
-    ).map((json) => StudentScoreViewModel.fromJson(json)).toList();
+    return asList(res)
+        .map((json) => StudentScoreViewModel.fromJson(json))
+        .toList();
   }
 
   // ============================================================
@@ -534,9 +543,9 @@ class SchoolApi {
   Future<List<EligibleScoreEnroll>> getEligibleEnrollsForScore() async {
     final res = await _c.get('/api/teacher/scores/eligible-enrolls');
 
-    return asList(
-      res,
-    ).map((json) => EligibleScoreEnroll.fromJson(json)).toList();
+    return asList(res)
+        .map((json) => EligibleScoreEnroll.fromJson(json))
+        .toList();
   }
 
   // Lấy toàn bộ sinh viên trong lớp học phần
@@ -553,15 +562,16 @@ class SchoolApi {
 
     final list = res is Map ? res['data'] : res;
 
-    return asList(
-      list,
-    ).map((json) => StudentScoreViewModel.fromJson(json)).toList();
+    return asList(list)
+        .map((json) => StudentScoreViewModel.fromJson(json))
+        .toList();
   }
 
   // Tính điểm toàn bộ sinh viên trong lớp học phần
   Future<List<StudentScoreViewModel>> calculateClassScores(
-    int classSessionId, {bool finalize = true}
-  ) async {
+    int classSessionId, {
+    bool finalize = true,
+  }) async {
     if (classSessionId <= 0) {
       throw ApiException('Mã lớp học phần không hợp lệ.');
     }
@@ -573,11 +583,11 @@ class SchoolApi {
 
     final list = res is Map ? res['data'] : res;
 
-    return asList(
-      list,
-    ).map((json) => StudentScoreViewModel.fromJson(json)).toList();
+    return asList(list)
+        .map((json) => StudentScoreViewModel.fromJson(json))
+        .toList();
   }
-  // ======================= ADMIN / KẾ TOÁN =======================
+  // ======================= ADMIN =======================
 
   Future<DashboardData> dashboard() async => DashboardData.fromJson(
     Map<String, dynamic>.from(unwrapData(await _c.get('/api/admin/dashboard'))),
@@ -621,6 +631,15 @@ class SchoolApi {
     },
   );
 
+  Future<void> confirmCashFee(
+    int id, {
+    required num amount,
+    required String reference,
+  }) => _c.post(
+    '/api/admin/fees/$id/confirm-cash',
+    body: {'amount': amount, 'reference': reference},
+  );
+
   Future<void> deleteFee(int id) => _c.delete('/api/admin/fees/$id');
 
   // ----- Báo cáo học phí -----
@@ -642,9 +661,10 @@ class SchoolApi {
 
   // ----- Đơn giá tín chỉ -----
 
-  Future<List<TuitionRate>> tuitionRates() async => asList(
-    await _c.get('/api/admin/tuition-rates'),
-  ).map(TuitionRate.fromJson).toList();
+  Future<List<TuitionRate>> tuitionRates() async =>
+      asList(await _c.get('/api/admin/tuition-rates'))
+          .map(TuitionRate.fromJson)
+          .toList();
 
   Future<void> createTuitionRate(int sessionId, double pricePerCredit) =>
       _c.post(
@@ -662,16 +682,18 @@ class SchoolApi {
 
   // ----- Học kỳ / Môn học -----
 
-  Future<List<SessionItem>> sessions() async => asList(
-    await _c.get('/api/admin/sessions'),
-  ).map(SessionItem.fromJson).toList();
+  Future<List<SessionItem>> sessions() async =>
+      asList(await _c.get('/api/admin/sessions'))
+          .map(SessionItem.fromJson)
+          .toList();
 
   Future<void> setSessionState(int id, {required bool activate}) =>
       _c.put('/api/admin/sessions/${id}/${activate ? 'activate' : 'complete'}');
 
-  Future<List<SubjectItem>> subjects() async => asList(
-    await _c.get('/api/admin/Subjects'),
-  ).map(SubjectItem.fromJson).toList();
+  Future<List<SubjectItem>> subjects() async =>
+      asList(await _c.get('/api/admin/Subjects'))
+          .map(SubjectItem.fromJson)
+          .toList();
 
   // ----- Sinh viên / Giáo viên -----
 
@@ -715,9 +737,10 @@ class SchoolApi {
 
   // ----- Đơn bảo lưu -----
 
-  Future<List<LeaveItem>> leaves() async => asList(
-    await _c.get('/api/admin/StudentLeaves'),
-  ).map(LeaveItem.fromJson).toList();
+  Future<List<LeaveItem>> leaves() async =>
+      asList(await _c.get('/api/admin/StudentLeaves'))
+          .map(LeaveItem.fromJson)
+          .toList();
 
   Future<String> approveLeave(int id, String? note) async => _msg(
     await _c.put(
@@ -793,9 +816,10 @@ class SchoolApi {
 
   // ======================= ADMIN: NĂM HỌC =======================
 
-  Future<List<AcademicYearItem>> academicYears() async => asList(
-    await _c.get('/api/admin/academic-years'),
-  ).map(AcademicYearItem.fromJson).toList();
+  Future<List<AcademicYearItem>> academicYears() async =>
+      asList(await _c.get('/api/admin/academic-years'))
+          .map(AcademicYearItem.fromJson)
+          .toList();
 
   Future<void> createAcademicYear(DateTime start, DateTime end) => _c.post(
     '/api/admin/academic-years',
@@ -840,9 +864,10 @@ class SchoolApi {
 
   // ======================= ADMIN: NGÀNH / MÔN =======================
 
-  Future<List<MajorItem>> majors() async => asList(
-    await _c.get('/api/admin/majors'),
-  ).map(MajorItem.fromJson).toList();
+  Future<List<MajorItem>> majors() async =>
+      asList(await _c.get('/api/admin/majors'))
+          .map(MajorItem.fromJson)
+          .toList();
 
   Future<void> createMajor(String name, int requiredCredits) => _c.post(
     '/api/admin/majors',
@@ -895,14 +920,15 @@ class SchoolApi {
 
   Future<void> deleteClass(int id) => _c.delete('/api/admin/class/$id');
 
-  Future<List<AdminClassSession>> allClassSessions() async => asList(
-    unwrapData(await _c.get('/api/admin/class/sessions')),
-  ).map(AdminClassSession.fromJson).toList();
+  Future<List<AdminClassSession>> allClassSessions() async =>
+      asList(unwrapData(await _c.get('/api/admin/class/sessions')))
+          .map(AdminClassSession.fromJson)
+          .toList();
 
   Future<List<AdminClassSession>> classSessionsOfClass(int classId) async =>
-      asList(
-        unwrapData(await _c.get('/api/admin/class/$classId/session')),
-      ).map(AdminClassSession.fromJson).toList();
+      asList(unwrapData(await _c.get('/api/admin/class/$classId/session')))
+          .map(AdminClassSession.fromJson)
+          .toList();
 
   Future<void> createClassSession({
     required int classId,
@@ -981,9 +1007,10 @@ class SchoolApi {
     'Đã thêm sinh viên vào lớp học phần.',
   );
 
-  Future<List<AdminClassSession>> classesAwaitingPayment() async => asList(
-    unwrapData(await _c.get('/api/admin/class/payment/waiting')),
-  ).map(AdminClassSession.fromJson).toList();
+  Future<List<AdminClassSession>> classesAwaitingPayment() async =>
+      asList(unwrapData(await _c.get('/api/admin/class/payment/waiting')))
+          .map(AdminClassSession.fromJson)
+          .toList();
 
   Future<String> approvePaymentPeriod(int classSessionId) async => _msg(
     await _c.post('/api/admin/class/session/$classSessionId/payment/approve'),
@@ -1324,18 +1351,6 @@ class SchoolApi {
       body: teacherIds,
     ),
     'Đã gán giáo viên vào học kỳ.',
-  );
-
-  Future<String> createAccountant(
-    String fullName,
-    String email,
-    String password,
-  ) async => _msg(
-    await _c.post(
-      '/api/auth/create-accountant',
-      body: {'fullName': fullName, 'email': email, 'password': password},
-    ),
-    'Đã tạo tài khoản kế toán.',
   );
 
   // ======================= ADMIN: BÁO CÁO HỌC TẬP =======================

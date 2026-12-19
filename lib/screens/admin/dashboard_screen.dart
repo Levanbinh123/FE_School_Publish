@@ -24,7 +24,7 @@ class DashboardScreen extends StatelessWidget {
         saveExcel: saveExcel,
         note:
             'Số liệu học phí tổng quan bao gồm cả khoản phí đã hủy. '
-            'Để xem khoản thực tế phải thu (loại trừ khoản đã hủy), mở Báo cáo học phí.',
+            'Để xem khoản thực tế phải thu (loại trừ khoản đã hủy, chờ hoàn và đã hoàn), mở Báo cáo học phí.',
         rows: [
           ReportRow(
             'Tình hình sinh viên',

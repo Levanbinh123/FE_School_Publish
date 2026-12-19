@@ -89,7 +89,6 @@ class AccountScreen extends StatelessWidget {
 
   static String _roleLabel(UserSession s) {
     if (s.isAdmin) return 'Quản trị viên';
-    if (s.isAccountant) return 'Kế toán';
     if (s.isTeacher && !s.isStudent) return 'Giáo viên';
     return 'Sinh viên';
   }

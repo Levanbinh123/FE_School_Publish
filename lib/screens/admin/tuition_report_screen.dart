@@ -252,8 +252,8 @@ class _TuitionReportScreenState extends State<TuitionReportScreen> {
                   ],
                 ],
                 note: all
-                    ? 'Các khoản phí đã hủy không được tính vào tổng phải thu. Khoản quá hạn là một phần của khoản chưa thu; không cộng gộp hai chỉ tiêu. Tiền hoàn lại được báo cáo riêng.'
-                    : 'Các khoản phí đã hủy không được tính vào tổng phải thu. Khoản quá hạn nằm trong khoản chưa thanh toán. Các chỉ tiêu không do API học kỳ cung cấp được ẩn.',
+                    ? 'Các khoản phí đã hủy, chờ hoàn hoặc đã hoàn không được tính vào tổng phải thu. Khoản quá hạn là một phần của khoản chưa thu; không cộng gộp hai chỉ tiêu. Tiền hoàn lại được báo cáo riêng.'
+                    : 'Các khoản phí đã hủy, chờ hoàn hoặc đã hoàn không được tính vào tổng phải thu. Khoản quá hạn nằm trong khoản chưa thanh toán. Các chỉ tiêu không do API học kỳ cung cấp được ẩn.',
               );
             },
           ),

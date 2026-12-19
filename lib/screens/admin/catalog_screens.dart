@@ -73,7 +73,7 @@ class MajorsScreen extends StatelessWidget {
 // ============================ MÔN HỌC ============================
 
 class SubjectsScreen extends StatelessWidget {
-  /// Admin: thêm/sửa/xoá. Kế toán: chỉ xem.
+  /// Admin: thêm/sửa/xoá.
   final bool canManage;
   const SubjectsScreen({super.key, required this.canManage});
 

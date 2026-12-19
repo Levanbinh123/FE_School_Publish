@@ -4,8 +4,11 @@ import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../core/school_api.dart';
 import '../../widgets/common.dart';
+import '../../widgets/form_sheet.dart';
+import '../business/refunds_screen.dart';
+import '../reconciliation_screen.dart';
 
-enum _FeeFilter { all, unpaid, paid, overdue, other }
+enum _FeeFilter { all, unpaid, paid, overdue, refund, cancelled }
 
 class AdminFeesScreen extends StatefulWidget {
   const AdminFeesScreen({super.key});
@@ -18,267 +21,556 @@ class _AdminFeesScreenState extends State<AdminFeesScreen> {
   int _tick = 0;
   String _query = '';
   _FeeFilter _filter = _FeeFilter.all;
+  int? _session;
+  String _method = '';
+  int _page = 0;
+  static const _size = 25;
 
   bool _match(FeeItem f) {
     final q = _query.trim().toLowerCase();
     if (q.isNotEmpty &&
-        !(f.studentName ?? '').toLowerCase().contains(q) &&
-        !f.subjectName.toLowerCase().contains(q) &&
-        !f.id.toString().contains(q)) {
+        ![
+          f.studentName ?? '',
+          f.subjectName,
+          f.id.toString(),
+          f.studentId.toString(),
+          f.transactionId ?? '',
+        ].any((s) => s.toLowerCase().contains(q)))
       return false;
-    }
-    switch (_filter) {
-      case _FeeFilter.all:
-        return true;
-      case _FeeFilter.paid:
-        return f.isPaid;
-      case _FeeFilter.unpaid:
-        return f.status.toLowerCase() == 'unpaid';
-      case _FeeFilter.overdue:
-        return f.overdue;
-      case _FeeFilter.other:
-        final s = f.status.toLowerCase();
-        return s != 'paid' && s != 'unpaid';
-    }
+    if (_session != null && f.sessionId != _session) return false;
+    if (_method.isNotEmpty && f.paymentMethod?.toUpperCase() != _method)
+      return false;
+    return switch (_filter) {
+      _FeeFilter.all => true,
+      _FeeFilter.unpaid => f.isOutstanding,
+      _FeeFilter.paid => f.isReceivable && f.isPaid,
+      _FeeFilter.overdue => f.overdue,
+      _FeeFilter.refund => f.awaitingRefund || f.isRefunded,
+      _FeeFilter.cancelled =>
+        f.isCancelled && !f.awaitingRefund && !f.isRefunded,
+    };
+  }
+
+  void _refresh() {
+    if (mounted)
+      setState(() {
+        _tick++;
+        _page = 0;
+      });
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-            child: TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Tìm theo sinh viên, môn học hoặc mã...',
-                isDense: true,
-              ),
-              onChanged: (v) => setState(() => _query = v),
+    return AsyncBody<List<FeeItem>>(
+      key: ValueKey(_tick),
+      load: () async {
+        final items = await SchoolApi.instance.allFees();
+        items.sort((a, b) => b.id.compareTo(a.id));
+        return items;
+      },
+      builder: (context, all, reload) {
+        final sessions = <int, String>{
+          for (final f in all)
+            f.sessionId: f.sessionName ?? 'Học kỳ #${f.sessionId}',
+        };
+        final visible = all.where(_match).toList();
+        final scope = all
+            .where((f) => _session == null || f.sessionId == _session)
+            .toList();
+        final active = scope.where((f) => f.isReceivable).toList();
+        double sum(Iterable<FeeItem> fees) =>
+            fees.fold<double>(0, (a, b) => a + b.totalAmount);
+        final total = sum(active), paid = sum(active.where((f) => f.isPaid));
+        final outstanding = sum(active.where((f) => f.isOutstanding));
+        final cashRefund = sum(scope.where((f) => f.awaitingRefund));
+        final pageCount = (visible.length / _size).ceil();
+        final page = pageCount == 0 ? 0 : _page.clamp(0, pageCount - 1).toInt();
+        final shown = visible.skip(page * _size).take(_size);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Text(
+              'Quản lý học phí',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(children: [
-              for (final e in const {
-                _FeeFilter.all: 'Tất cả',
-                _FeeFilter.unpaid: 'Chưa thanh toán',
-                _FeeFilter.paid: 'Đã thanh toán',
-                _FeeFilter.overdue: 'Quá hạn',
-                _FeeFilter.other: 'Khác',
-              }.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(e.value),
-                    selected: _filter == e.key,
-                    onSelected: (_) => setState(() => _filter = e.key),
-                  ),
+            const SizedBox(height: 4),
+            const Text(
+              'Khoản phải thu, thanh toán, công nợ và hoàn tiền theo học kỳ.',
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => _open(const CreateFeeScreen()),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tạo bổ sung học phí'),
                 ),
-            ]),
-          ),
-          Expanded(
-            child: AsyncBody<List<FeeItem>>(
-              key: ValueKey(_tick),
-              load: () async {
-                final l = await SchoolApi.instance.allFees();
-                l.sort((a, b) => b.dueDate.compareTo(a.dueDate));
-                return l;
-              },
-              builder: (context, all, reload) {
-                final items = all.where(_match).toList();
-                final total = items.fold<double>(0, (s, f) => s + f.amount);
-                if (items.isEmpty) {
-                  return const EmptyView('Không có khoản học phí phù hợp',
-                      icon: Icons.receipt_long);
-                }
-                return ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
-                  itemCount: items.length + 1,
-                  itemBuilder: (context, i) {
-                    if (i == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                            '${items.length} khoản • Tổng ${fmtMoney(total)}',
-                            style: TextStyle(color: Theme.of(context).hintColor)),
-                      );
-                    }
-                    final f = items[i - 1];
-                    return Card(
-                      child: ListTile(
-                        title: Text(f.studentName ?? 'Sinh viên #${f.studentId}',
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                            '${f.subjectName}\nHạn ${fmtDate(f.dueDate)} • ${fmtMoney(f.amount)}'),
-                        isThreeLine: true,
-                        trailing: _statusChip(context, f),
-                        onTap: () async {
-                          await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => FeeDetailScreen(fee: f)));
-                          setState(() => _tick++);
-                        },
-                      ),
-                    );
-                  },
+                OutlinedButton.icon(
+                  onPressed: () => _open(const RefundsScreen()),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Hoàn tiền'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _open(const ReconciliationScreen()),
+                  icon: const Icon(Icons.balance_outlined),
+                  label: const Text('Đối soát'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Tải lại'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: DropdownButtonFormField<int>(
+                initialValue: sessions.containsKey(_session) ? _session : 0,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Học kỳ'),
+                items: [
+                  const DropdownMenuItem(
+                    value: 0,
+                    child: Text('Tất cả học kỳ'),
+                  ),
+                  for (final e in sessions.entries)
+                    DropdownMenuItem(
+                      value: e.key,
+                      child: Text(e.value, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) => setState(() {
+                  _session = v == 0 ? null : v;
+                  _page = 0;
+                }),
+              ),
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, c) {
+                final w = c.maxWidth >= 900
+                    ? (c.maxWidth - 36) / 4
+                    : (c.maxWidth - 12) / 2;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _metric('Tổng cần thu', total, w),
+                    _metric('Đã thu', paid, w),
+                    _metric('Còn phải thu', outstanding, w),
+                    _metric('Khoản phí chờ hoàn', cashRefund, w),
+                  ],
                 );
               },
             ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
-        label: const Text('Thêm khoản phí'),
-        onPressed: () async {
-          final ok = await Navigator.push<bool>(
-              context, MaterialPageRoute(builder: (_) => const CreateFeeScreen()));
-          if (ok == true) setState(() => _tick++);
-        },
-      ),
+            const SizedBox(height: 8),
+            const Text(
+              'Tổng hợp theo học kỳ; không tính khoản đã hủy/chờ hoàn vào số phải thu. Giao dịch thu trùng xem ở Hoàn tiền.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Tên sinh viên, môn, mã phí hoặc giao dịch',
+                    ),
+                    onChanged: (v) => setState(() {
+                      _query = v;
+                      _page = 0;
+                    }),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 230),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _method,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Phương thức'),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('Tất cả')),
+                      DropdownMenuItem(value: 'CASH', child: Text('Tiền mặt')),
+                      DropdownMenuItem(value: 'SEPAY', child: Text('SePay')),
+                      DropdownMenuItem(value: 'VNPAY', child: Text('VNPay')),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _method = v ?? '';
+                      _page = 0;
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final e in const {
+                  _FeeFilter.all: 'Tất cả',
+                  _FeeFilter.unpaid: 'Chưa thu',
+                  _FeeFilter.paid: 'Đã thu',
+                  _FeeFilter.overdue: 'Quá hạn',
+                  _FeeFilter.refund: 'Hoàn tiền',
+                  _FeeFilter.cancelled: 'Đã hủy',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: _filter == e.key,
+                    onSelected: (_) => setState(() {
+                      _filter = e.key;
+                      _page = 0;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${visible.length} khoản theo bộ lọc · Tổng giá trị ${fmtMoney(sum(visible))}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            if (visible.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Center(child: Text('Không có khoản phí phù hợp.')),
+                ),
+              )
+            else
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('Mã phí')),
+                      DataColumn(label: Text('Sinh viên')),
+                      DataColumn(label: Text('Môn học / học kỳ')),
+                      DataColumn(label: Text('Học phí gốc'), numeric: true),
+                      DataColumn(label: Text('Phí trễ hạn'), numeric: true),
+                      DataColumn(label: Text('Tổng tiền'), numeric: true),
+                      DataColumn(label: Text('Hạn đóng')),
+                      DataColumn(label: Text('Trạng thái')),
+                      DataColumn(label: Text('Phương thức')),
+                      DataColumn(label: Text('Chi tiết')),
+                    ],
+                    rows: [
+                      for (final f in shown)
+                        DataRow(
+                          cells: [
+                            DataCell(Text('#${f.id}')),
+                            DataCell(
+                              Text(f.studentName ?? 'SV #${f.studentId}'),
+                            ),
+                            DataCell(
+                              Text(
+                                '${f.subjectName}\n${f.sessionName ?? "HK #${f.sessionId}"}',
+                              ),
+                            ),
+                            DataCell(Text(fmtMoney(f.amount))),
+                            DataCell(Text(fmtMoney(f.lateFee))),
+                            DataCell(
+                              Text(
+                                fmtMoney(f.totalAmount),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            DataCell(Text(fmtDate(f.dueDate))),
+                            DataCell(
+                              StatusChip(
+                                f.statusLabel,
+                                f.awaitingRefund || f.overdue
+                                    ? Colors.orange.shade800
+                                    : f.isPaid && f.isReceivable
+                                    ? Colors.green.shade700
+                                    : Colors.grey.shade700,
+                              ),
+                            ),
+                            DataCell(Text(f.methodLabel)),
+                            DataCell(
+                              IconButton(
+                                tooltip: 'Xem chi tiết',
+                                icon: const Icon(Icons.open_in_new),
+                                onPressed: () => _open(FeeDetailScreen(fee: f)),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (pageCount > 0)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: 'Trang trước',
+                    onPressed: page == 0
+                        ? null
+                        : () => setState(() => _page = page - 1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text('Trang ${page + 1}/$pageCount'),
+                  IconButton(
+                    tooltip: 'Trang sau',
+                    onPressed: page + 1 >= pageCount
+                        ? null
+                        : () => setState(() => _page = page + 1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _statusChip(BuildContext context, FeeItem f) {
-    if (f.isPaid) return StatusChip(f.statusLabel, Colors.green.shade700);
-    if (f.overdue) return StatusChip('Quá hạn', Theme.of(context).colorScheme.error);
-    return StatusChip(f.statusLabel, Colors.orange.shade800);
-  }
+  Widget _metric(String label, double value, double width) => SizedBox(
+    width: width,
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.black54)),
+            const SizedBox(height: 8),
+            Text(
+              fmtMoney(value),
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
-// ======================= CHI TIẾT / SỬA / XOÁ =======================
 class FeeDetailScreen extends StatefulWidget {
   final FeeItem fee;
   const FeeDetailScreen({super.key, required this.fee});
-
   @override
   State<FeeDetailScreen> createState() => _FeeDetailScreenState();
 }
 
 class _FeeDetailScreenState extends State<FeeDetailScreen> {
   late FeeItem _fee = widget.fee;
+  bool _busy = false;
 
-  Future<void> _edit() async {
-    var status = ['Unpaid', 'Paid', 'Pending'].contains(_fee.status)
-        ? _fee.status
-        : 'Unpaid';
-    var due = _fee.dueDate;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Cập nhật khoản phí'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              value: status,
-              decoration: const InputDecoration(labelText: 'Trạng thái'),
-              items: const [
-                DropdownMenuItem(value: 'Unpaid', child: Text('Chưa thanh toán')),
-                DropdownMenuItem(value: 'Paid', child: Text('Đã thanh toán')),
-                DropdownMenuItem(value: 'Pending', child: Text('Đang xử lý')),
-              ],
-              onChanged: (v) => setLocal(() => status = v ?? status),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.event),
-              label: Text('Hạn: ${fmtDate(due)}'),
-              onPressed: () async {
-                final d = await showDatePicker(
-                  context: ctx,
-                  initialDate: due,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime(2100),
-                );
-                if (d != null) setLocal(() => due = d);
-              },
-            ),
-          ]),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Huỷ')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Lưu')),
-          ],
+  Future<void> _confirmCash() async {
+    if (_busy) return;
+    final v = await showFormSheet(
+      context,
+      title: 'Xác nhận thu tiền mặt',
+      note:
+          'Chỉ xác nhận sau khi đã nhận đủ ${fmtMoney(_fee.totalAmount)}. Sinh viên: ${_fee.studentName ?? _fee.studentId}. Không chuyển tiền qua ngân hàng.',
+      submitText: 'Ghi nhận đã thu',
+      fields: const [
+        FieldSpec('reference', 'Mã phiếu thu thực tế'),
+        FieldSpec(
+          'amount',
+          'Số tiền đã nhận (VNĐ)',
+          kind: FieldKind.decimal,
+          min: 1,
         ),
-      ),
+      ],
+      validate: (v) {
+        if ((v['reference'] as String).length > 80)
+          return 'Mã phiếu thu tối đa 80 ký tự.';
+        if (v['amount'] != _fee.totalAmount)
+          return 'Số tiền phải bằng tổng học phí.';
+        return null;
+      },
     );
-    if (saved != true) return;
-
-    if (status == 'Paid' && !_fee.isPaid) {
-      final ok = await confirmDialog(
-        context,
-        'Đánh dấu đã thanh toán?',
-        'Thao tác này ghi nhận khoản phí là ĐÃ THANH TOÁN mà không qua cổng thanh toán. Chỉ dùng khi đã thu tiền thực tế.',
-      );
-      if (!ok) return;
-    }
+    if (v == null || !mounted) return;
+    setState(() => _busy = true);
     try {
-      await SchoolApi.instance.updateFee(_fee, status: status, dueDate: due);
+      await SchoolApi.instance.confirmCashFee(
+        _fee.id,
+        amount: v['amount'] as num,
+        reference: v['reference'] as String,
+      );
+      final result = await SchoolApi.instance.feeById(_fee.id);
+      if (!mounted) return;
+      setState(() => _fee = result);
+      showSnack(context, 'Đã ghi nhận thu tiền mặt.');
+    } catch (e) {
+      if (mounted)
+        showSnack(context, e is ApiException ? e.message : '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editDue() async {
+    final now = DateTime.now();
+    final initial = _fee.dueDate.isAfter(now)
+        ? _fee.dueDate
+        : now.add(const Duration(days: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 3650)),
+    );
+    if (date == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await SchoolApi.instance.updateFee(
+        _fee,
+        status: _fee.status,
+        dueDate: DateTime(date.year, date.month, date.day, 23, 59, 59),
+      );
       final fresh = await SchoolApi.instance.feeById(_fee.id);
-      if (!mounted) return;
-      setState(() => _fee = fresh);
-      showSnack(context, 'Đã cập nhật khoản phí');
-    } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
+      if (mounted) setState(() => _fee = fresh);
+    } catch (e) {
+      if (mounted)
+        showSnack(context, e is ApiException ? e.message : '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _delete() async {
-    final ok = await confirmDialog(context, 'Xoá khoản phí',
-        'Xoá khoản phí #${_fee.id} của ${_fee.studentName ?? 'sinh viên'}? Không thể hoàn tác.',
-        okText: 'Xoá');
-    if (!ok) return;
-    try {
-      await SchoolApi.instance.deleteFee(_fee.id);
-      if (!mounted) return;
-      showSnack(context, 'Đã xoá khoản phí');
-      Navigator.pop(context);
-    } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
-    }
-  }
+  Widget _row(String key, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(key, style: const TextStyle(color: Colors.black54)),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
 
-  Widget _row(String k, String v) => ListTile(
-        dense: true,
-        title: Text(k, style: TextStyle(color: Theme.of(context).hintColor)),
-        trailing: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
-      );
+  Widget _section(String title, List<Widget> widgets) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const Divider(),
+          ...widgets,
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final f = _fee;
+    final canEditDue =
+        f.status == 'Unpaid' &&
+        f.fundsStatus == 'NotReceived' &&
+        f.paymentStartDate == null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Khoản phí #${f.id}'),
-        actions: [
-          IconButton(icon: const Icon(Icons.edit), tooltip: 'Sửa', onPressed: _edit),
-          IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Xoá',
-              onPressed: _delete),
+      appBar: AppBar(title: Text('Chi tiết khoản phí #${f.id}')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _section('Thông tin đăng ký', [
+            _row('Sinh viên', f.studentName ?? '#${f.studentId}'),
+            _row('Môn học', f.subjectName),
+            _row('Học kỳ', f.sessionName ?? '#${f.sessionId}'),
+          ]),
+          _section('Số tiền và thời hạn', [
+            _row('Tín chỉ', '${f.credits}'),
+            _row('Đơn giá / tín chỉ', fmtMoney(f.pricePerCredit)),
+            _row('Học phí gốc', fmtMoney(f.amount)),
+            _row('Phí trễ hạn', fmtMoney(f.lateFee)),
+            _row('Tổng học phí', fmtMoney(f.totalAmount)),
+            _row(
+              'Mở thu',
+              f.paymentStartDate == null
+                  ? 'Chưa mở'
+                  : fmtDateTime(f.paymentStartDate!),
+            ),
+            _row('Hạn đóng', fmtDateTime(f.dueDate)),
+            if (canEditDue)
+              OutlinedButton(
+                onPressed: _busy ? null : _editDue,
+                child: const Text('Sửa hạn dự kiến trước khi mở thu'),
+              ),
+          ]),
+          _section('Thanh toán và dòng tiền', [
+            _row('Trạng thái', f.statusLabel),
+            _row('Dòng tiền', f.fundsLabel),
+            _row('Phương thức', f.methodLabel),
+            _row('Mã thu / giao dịch', f.transactionId ?? '—'),
+            _row('Ngày thu', f.paidAt == null ? '—' : fmtDateTime(f.paidAt!)),
+            _row(
+              'Ngày hoàn',
+              f.refundedAt == null ? '—' : fmtDateTime(f.refundedAt!),
+            ),
+            if (f.canPay)
+              FilledButton.icon(
+                onPressed: _busy ? null : _confirmCash,
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Xác nhận thu tiền mặt'),
+              ),
+            if (f.awaitingRefund)
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const RefundsScreen(),
+                          ),
+                        );
+                        if (!mounted) return;
+                        try {
+                          final fresh = await SchoolApi.instance.feeById(f.id);
+                          if (mounted) setState(() => _fee = fresh);
+                        } catch (e) {
+                          if (mounted) showSnack(context, '$e', error: true);
+                        }
+                      },
+                child: const Text('Mở danh sách hoàn tiền'),
+              ),
+            if (_busy) const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+            const Text(
+              'Trạng thái được cập nhật qua xác nhận thanh toán hoặc quy trình lớp học phần. Không sửa hay xóa chứng từ tài chính trực tiếp.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ]),
         ],
       ),
-      body: ListView(children: [
-        _row('Sinh viên', f.studentName ?? '#${f.studentId}'),
-        _row('Môn học', f.subjectName),
-        _row('Học kỳ (ID)', '${f.sessionId}'),
-        _row('Số tín chỉ', '${f.credits}'),
-        _row('Đơn giá / tín chỉ', fmtMoney(f.pricePerCredit)),
-        _row('Số tiền', fmtMoney(f.amount)),
-        _row('Hạn đóng', fmtDate(f.dueDate)),
-        _row('Trạng thái', f.statusLabel),
-        if (f.paymentMethod != null) _row('Phương thức', f.paymentMethod!),
-        if (f.transactionId != null) _row('Mã giao dịch', f.transactionId!),
-        if (f.paidAt != null) _row('Thời điểm đóng', fmtDateTime(f.paidAt!)),
-      ]),
     );
   }
 }
@@ -310,13 +602,19 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
 
   Future<void> _pickStudent() async {
     final s = await showDialog<StudentRow>(
-        context: context, builder: (_) => const _StudentPickerDialog());
+      context: context,
+      builder: (_) => const _StudentPickerDialog(),
+    );
     if (s != null) setState(() => _student = s);
   }
 
   Future<void> _save() async {
     if (_student == null || _subject == null || _session == null) {
-      showSnack(context, 'Vui lòng chọn đủ sinh viên, môn học và học kỳ', error: true);
+      showSnack(
+        context,
+        'Vui lòng chọn đủ sinh viên, môn học và học kỳ',
+        error: true,
+      );
       return;
     }
     setState(() => _saving = true);
@@ -365,9 +663,11 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
             children: [
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_search),
-                label: Text(_student == null
-                    ? 'Chọn sinh viên'
-                    : '${_student!.fullName}${_student!.keyId != null ? ' (${_student!.keyId})' : ''}'),
+                label: Text(
+                  _student == null
+                      ? 'Chọn sinh viên'
+                      : '${_student!.fullName}${_student!.keyId != null ? ' (${_student!.keyId})' : ''}',
+                ),
                 onPressed: _pickStudent,
               ),
               const SizedBox(height: 16),
@@ -378,9 +678,12 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
                 items: [
                   for (final s in subjects)
                     DropdownMenuItem(
-                        value: s,
-                        child: Text('${s.name} (${s.credits} TC)',
-                            overflow: TextOverflow.ellipsis)),
+                      value: s,
+                      child: Text(
+                        '${s.name} (${s.credits} TC)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
                 onChanged: (v) => setState(() => _subject = v),
               ),
@@ -392,9 +695,12 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
                 items: [
                   for (final s in sessions)
                     DropdownMenuItem(
-                        value: s,
-                        child: Text('${s.name} – ${s.academicYear}',
-                            overflow: TextOverflow.ellipsis)),
+                      value: s,
+                      child: Text(
+                        '${s.name} – ${s.academicYear}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
                 onChanged: (v) => setState(() => _session = v),
               ),
@@ -406,7 +712,9 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
                   final d = await showDatePicker(
                     context: context,
                     initialDate: _due,
-                    firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                    firstDate: DateTime.now().subtract(
+                      const Duration(days: 30),
+                    ),
                     lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
                   );
                   if (d != null) setState(() => _due = d);
@@ -416,7 +724,10 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
               Text(
                 'Số tiền được backend tự tính = số tín chỉ × đơn giá của học kỳ đã chọn '
                 '(cần đã khai báo "Đơn giá tín chỉ" cho học kỳ đó).',
-                style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).hintColor,
+                ),
               ),
               const SizedBox(height: 24),
               FilledButton(
@@ -425,7 +736,8 @@ class _CreateFeeScreenState extends State<CreateFeeScreen> {
                     ? const SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Text('Tạo khoản phí'),
               ),
             ],
@@ -483,42 +795,52 @@ class _StudentPickerDialogState extends State<_StudentPickerDialog> {
       content: SizedBox(
         width: double.maxFinite,
         height: 380,
-        child: Column(children: [
-          TextField(
-            controller: _ctrl,
-            decoration: InputDecoration(
-              hintText: 'Tìm theo tên / mã SV',
-              isDense: true,
-              suffixIcon:
-                  IconButton(icon: const Icon(Icons.search), onPressed: _search),
+        child: Column(
+          children: [
+            TextField(
+              controller: _ctrl,
+              decoration: InputDecoration(
+                hintText: 'Tìm theo tên / mã SV',
+                isDense: true,
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.search),
+                  onPressed: _search,
+                ),
+              ),
+              onSubmitted: (_) => _search(),
             ),
-            onSubmitted: (_) => _search(),
-          ),
-          if (_loading) const LinearProgressIndicator(),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _results.length,
+                itemBuilder: (context, i) {
+                  final s = _results[i];
+                  return ListTile(
+                    title: Text(s.fullName),
+                    subtitle: Text(
+                      '${s.keyId ?? 'ID ${s.id}'}${s.majorName != null ? ' • ${s.majorName}' : ''}',
+                    ),
+                    onTap: () => Navigator.pop(context, s),
+                  );
+                },
+              ),
             ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _results.length,
-              itemBuilder: (context, i) {
-                final s = _results[i];
-                return ListTile(
-                  title: Text(s.fullName),
-                  subtitle: Text(
-                      '${s.keyId ?? 'ID ${s.id}'}${s.majorName != null ? ' • ${s.majorName}' : ''}'),
-                  onTap: () => Navigator.pop(context, s),
-                );
-              },
-            ),
-          ),
-        ]),
+          ],
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Đóng')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Đóng'),
+        ),
       ],
     );
   }

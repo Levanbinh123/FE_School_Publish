@@ -63,7 +63,7 @@ class AuthGate extends StatelessWidget {
 
     if (session == null) return const LoginScreen();
 
-    if (session.isStaff) return const AdminHome();
+    if (session.isAdmin) return const AdminHome();
 
     if (session.isTeacher && !session.isStudent) {
       return const TeacherHome();
@@ -98,7 +98,7 @@ class PaymentResultGate extends StatelessWidget {
       return const FeesScreen();
     }
 
-    if (session.isStaff) {
+    if (session.isAdmin) {
       return const AdminHome();
     }
 

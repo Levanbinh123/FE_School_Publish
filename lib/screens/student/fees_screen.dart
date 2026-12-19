@@ -121,7 +121,7 @@ class _FeesScreenState extends State<FeesScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  fmtMoney(fee.amount),
+                  fmtMoney(fee.totalAmount),
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
@@ -233,16 +233,23 @@ class _FeesScreenState extends State<FeesScreen> {
       body: AsyncBody<List<FeeItem>>(
         load: _load,
         builder: (context, fees, reload) {
-          final total = fees.fold<double>(0, (sum, fee) => sum + fee.amount);
+          final total = fees
+              .where((f) => f.isReceivable)
+              .fold<double>(0, (sum, fee) => sum + fee.totalAmount);
 
-          final paidFees = fees.where((f) => f.isPaid).toList();
-          final unpaidFees = fees.where((f) => !f.isPaid).toList();
+          final paidFees = fees
+              .where((f) => f.isReceivable && f.isPaid)
+              .toList();
+          final unpaidFees = fees.where((f) => f.isOutstanding).toList();
 
-          final paid = paidFees.fold<double>(0, (sum, fee) => sum + fee.amount);
+          final paid = paidFees.fold<double>(
+            0,
+            (sum, fee) => sum + fee.totalAmount,
+          );
 
           final unpaid = unpaidFees.fold<double>(
             0,
-            (sum, fee) => sum + fee.amount,
+            (sum, fee) => sum + fee.totalAmount,
           );
 
           final progress = total <= 0 ? 0.0 : (paid / total).clamp(0.0, 1.0);
@@ -250,8 +257,8 @@ class _FeesScreenState extends State<FeesScreen> {
           final filtered = fees.where((fee) {
             final matchesFilter = switch (_filter) {
               _FeeFilter.all => true,
-              _FeeFilter.paid => fee.isPaid,
-              _FeeFilter.unpaid => !fee.isPaid,
+              _FeeFilter.paid => fee.isReceivable && fee.isPaid,
+              _FeeFilter.unpaid => fee.isOutstanding,
             };
 
             final matchesSearch = fee.subjectName.toLowerCase().contains(
@@ -579,7 +586,7 @@ class _FeesScreenState extends State<FeesScreen> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      paid ? 'Đã đóng' : 'Chưa đóng',
+                      fee.statusLabel,
                       style: TextStyle(
                         color: color,
                         fontSize: 10,
@@ -622,7 +629,7 @@ class _FeesScreenState extends State<FeesScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      fmtMoney(fee.amount),
+                      fmtMoney(fee.totalAmount),
                       style: const TextStyle(
                         color: Color(0xFF1F1F1F),
                         fontWeight: FontWeight.bold,
@@ -652,7 +659,7 @@ class _FeesScreenState extends State<FeesScreen> {
                 ),
               ),
 
-              if (!paid)
+              if (fee.canPay)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: primary,

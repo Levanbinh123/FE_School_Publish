@@ -136,36 +136,14 @@ class ManageScreen extends StatelessWidget {
               'Duyệt, từ chối, xác nhận quay lại',
               const LeavesScreen(),
             ),
-
-            Card(
-              color: Colors.white,
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 9),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFEAEAEA)),
-              ),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFEFEFEF),
-                  child: Icon(Icons.badge_outlined, color: Color(0xFF343434)),
-                ),
-                title: const Text('Tài khoản kế toán'),
-                subtitle: const Text('Tạo tài khoản đăng nhập cho kế toán'),
-                trailing: const Icon(Icons.add),
-                onTap: () => showCreateAccountant(context),
-              ),
-            ),
           ],
 
           header('Nghiệp vụ'),
           tile(
             Icons.fact_check_outlined,
             'Nghiệp vụ bổ sung',
-            isAdmin
-                ? 'Chương trình đào tạo, sửa điểm và xét tốt nghiệp'
-                : 'Hoàn tiền học phí và đối soát tài chính',
-            BusinessScreen(role: isAdmin ? 'Admin' : 'Accountant'),
+            'Chương trình đào tạo, sửa điểm, xét tốt nghiệp và tài chính',
+            const BusinessScreen(role: 'Admin'),
           ),
 
           // ==================== BÁO CÁO ====================

@@ -36,10 +36,9 @@ class UserSession {
   bool get isStudent => roles.contains('Student');
   bool get isTeacher => roles.contains('Teacher');
   bool get isAdmin => roles.contains('Admin');
-  bool get isAccountant => roles.contains('Accountant');
-
-  /// Admin hoặc Kế toán dùng chung một giao diện (Kế toán bị ẩn các mục chỉ dành cho Admin).
-  bool get isStaff => isAdmin || isAccountant;
+  bool get hasSupportedRoles =>
+      roles.isNotEmpty &&
+      roles.every((r) => const ['Admin', 'Teacher', 'Student'].contains(r));
   String get displayName =>
       (fullName != null && fullName!.trim().isNotEmpty) ? fullName! : email;
 }
@@ -317,20 +316,15 @@ class AssignmentSummary {
 
 // ===================== HỌC PHÍ =====================
 class FeeItem {
-  final int id;
-  final int studentId;
-  final String? studentName; // chỉ có ở API quản trị
-  final int subjectId;
+  final int id, studentId, subjectId, sessionId, credits;
+  final String? studentName, sessionName;
   final String subjectName;
-  final int sessionId;
-  final int credits;
-  final double pricePerCredit;
-  final double amount;
+  final double pricePerCredit, amount, lateFee, totalAmount;
   final DateTime dueDate;
-  final String status; // Unpaid | Paid | Pending ...
-  final String? paymentMethod;
-  final String? transactionId;
-  final DateTime? paidAt;
+  final DateTime? paymentStartDate, paidAt, transferredAt, refundedAt;
+  final String status, fundsStatus;
+  final bool? serverWindowOpen, serverOverdue;
+  final String? paymentMethod, transactionId;
 
   FeeItem.fromJson(Map<String, dynamic> j)
     : id = _i(j['id']),
@@ -339,23 +333,73 @@ class FeeItem {
       subjectId = _i(j['subjectId']),
       subjectName = (j['subjectName'] ?? 'Môn #${j['subjectId']}') as String,
       sessionId = _i(j['sessionId']),
+      sessionName = j['sessionName'] as String?,
       credits = _i(j['credits']),
       pricePerCredit = _d(j['pricePerCredit']),
       amount = _d(j['amount']),
+      lateFee = _d(j['lateFee']),
+      totalAmount = j['totalAmount'] == null
+          ? _d(j['amount'])
+          : _d(j['totalAmount']),
       dueDate = _date(j['dueDate']),
+      paymentStartDate = _dateOrNull(j['paymentStartDate']),
       status = (j['status'] ?? '') as String,
+      fundsStatus = (j['fundsStatus'] ?? '') as String,
+      serverWindowOpen = j['isPaymentWindowOpen'] as bool?,
+      serverOverdue = j['isOverdue'] as bool?,
       paymentMethod = j['paymentMethod'] as String?,
       transactionId = j['transactionId'] as String?,
-      paidAt = _dateOrNull(j['paidAt']);
+      paidAt = _dateOrNull(j['paidAt']),
+      transferredAt = _dateOrNull(j['transferredAt']),
+      refundedAt = _dateOrNull(j['refundedAt']);
 
   bool get isPaid => status.toLowerCase() == 'paid';
-  bool get overdue => !isPaid && dueDate.isBefore(DateTime.now());
+  bool get isCancelled => status.toLowerCase() == 'cancelled';
+  bool get awaitingRefund => fundsStatus == 'RefundPending';
+  bool get isRefunded => fundsStatus == 'Refunded';
+  bool get isReceivable => !isCancelled && !awaitingRefund && !isRefunded;
+  bool get isOutstanding => isReceivable && !isPaid;
+  bool get overdue =>
+      isOutstanding &&
+      (serverOverdue ??
+          (paymentStartDate != null && dueDate.isBefore(DateTime.now())));
+  bool get canPay {
+    if (!isOutstanding) return false;
+    if (serverWindowOpen != null) return serverWindowOpen!;
+    final now = DateTime.now();
+    return paymentStartDate != null &&
+        !now.isBefore(paymentStartDate!) &&
+        !now.isAfter(dueDate);
+  }
 
-  String get statusLabel => switch (status.toLowerCase()) {
-    'paid' => 'Đã thanh toán',
-    'unpaid' => 'Chưa thanh toán',
-    'pending' => 'Đang xử lý',
-    _ => status.isEmpty ? '—' : status,
+  String get statusLabel {
+    if (awaitingRefund) return 'Chờ hoàn tiền';
+    if (isRefunded) return 'Đã hoàn tiền';
+    if (overdue) return 'Quá hạn';
+    return switch (status.toLowerCase()) {
+      'paid' => 'Đã thanh toán',
+      'unpaid' => 'Chưa thanh toán',
+      'pending' => 'Đang xử lý',
+      'cancelled' => 'Đã hủy',
+      'overdue' => 'Quá hạn',
+      _ => status.isEmpty ? '—' : status,
+    };
+  }
+
+  String get fundsLabel => switch (fundsStatus) {
+    'NotReceived' => 'Chưa nhận tiền',
+    'Held' => 'Đang giữ',
+    'TransferPending' => 'Chờ chuyển',
+    'Transferred' => 'Đã chuyển',
+    'RefundPending' => 'Chờ hoàn tiền',
+    'Refunded' => 'Đã hoàn tiền',
+    _ => '—',
+  };
+  String get methodLabel => switch (paymentMethod?.toUpperCase()) {
+    'CASH' => 'Tiền mặt',
+    'VNPAY' => 'VNPay',
+    'SEPAY' => 'SePay',
+    _ => paymentMethod ?? '—',
   };
 }
 
@@ -482,7 +526,7 @@ class AttendanceStudent {
       note = (j['note'] ?? '') as String;
 }
 
-// ===================== QUẢN TRỊ / KẾ TOÁN =====================
+// ===================== QUẢN TRỊ =====================
 class DashboardData {
   final int totalStudents, studyingStudents, suspendedStudents, onLeaveStudents;
   final int droppedOutStudents, graduatedStudents, totalTeachers;
@@ -865,9 +909,8 @@ class StudyPeriodItem {
 
     final time = value.toString().trim();
 
-    final match = RegExp(
-      r'^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$',
-    ).firstMatch(time);
+    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$')
+        .firstMatch(time);
 
     if (match == null) return time;
 
