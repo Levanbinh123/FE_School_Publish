@@ -105,10 +105,19 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
   DateTime _selectedWeek = DateTime.now();
 
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     _loadData();
+    _lifecycle = AppLifecycleListener(onResume: _reload);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   void _loadData() {
@@ -189,11 +198,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
   }
 
   bool _isScheduleOnDate(ScheduleItem schedule, DateTime date) {
-    // C# DayOfWeek: Sunday = 0.
-    final weekday = date.weekday % 7;
-
-    // Chưa kiểm tra StartDate / EndDate ở đây.
-    return schedule.day == weekday;
+    return schedule.occursOn(date);
   }
 
   List<ScheduleItem> _schedulesOfDay(
@@ -290,8 +295,13 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
     late final List<StudyPeriodItem> periods;
 
     try {
-      sessions = (await SchoolApi.instance.allClassSessions())
-          .where((session) => session.status != 6)
+      final api = SchoolApi.instance;
+      final (classes, terms) =
+          await (api.allClassSessions(), api.classOpeningSessions()).wait;
+      final termIds = terms.map((term) => term.id).toSet();
+      final today = DateTime.now();
+      sessions = classes
+          .where((item) => item.canSchedule(termIds, today))
           .toList();
       periods =
           (await SchoolApi.instance.studyPeriods())
@@ -307,10 +317,22 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
 
     if (!context.mounted) return false;
 
+    if (schedule != null &&
+        !sessions.any((item) => item.id == schedule.classSessionId)) {
+      showSnack(
+        context,
+        'Lịch đã khóa. Chỉ sửa được lịch của lớp đã xác nhận và chưa bắt đầu dạy.',
+        error: true,
+      );
+      return false;
+    }
+
     if (sessions.isEmpty || periods.isEmpty) {
       showSnack(
         context,
-        'Cần có lớp học phần và tiết học đang sử dụng trước khi xếp lịch.',
+        sessions.isEmpty
+            ? 'Chưa có lớp đã xác nhận thuộc học kỳ còn hiệu lực để xếp lịch.'
+            : 'Cần có tiết học đang sử dụng trước khi xếp lịch.',
         error: true,
       );
       return false;
@@ -363,6 +385,7 @@ class _SchedulesScreenState extends State<SchedulesScreen> {
           'Lớp học phần',
           kind: FieldKind.dropdown,
           initial: schedule?.classSessionId,
+          enabled: schedule == null,
           options: [
             for (final session in sessions)
               Opt(session.id, '${session.subjectName} • ${session.className}'),

@@ -45,6 +45,9 @@ class UserSession {
 
 // ===================== LỊCH HỌC =====================
 
+// Các ngày của lịch học là ngày trên lịch trường, không phải thời điểm UTC.
+int _calendarDay(DateTime date) => date.year * 10000 + date.month * 100 + date.day;
+
 class ScheduleItem {
   final int id;
   final int classSessionId;
@@ -92,7 +95,14 @@ class ScheduleItem {
   bool get hasValidDateRange {
     return startDate.millisecondsSinceEpoch > 0 &&
         endDate.millisecondsSinceEpoch > 0 &&
-        !endDate.isBefore(startDate);
+        _calendarDay(startDate) <= _calendarDay(endDate);
+  }
+
+  bool occursOn(DateTime date) {
+    if (!hasValidDateRange || day != date.weekday % 7) return false;
+    final selected = _calendarDay(date);
+    return selected >= _calendarDay(startDate) &&
+        selected <= _calendarDay(endDate);
   }
 }
 
@@ -890,6 +900,7 @@ class SessionItem {
   final DateTime end;
   final int maxCredits;
   final String academicYear;
+  final int academicYearId;
   final int semesterNumber;
   final bool isFinalSemester;
   final int status;
@@ -903,8 +914,18 @@ class SessionItem {
       academicYear =
           (j['academicYearDisplayName'] ?? j['academicYear'] ?? '') as String,
       semesterNumber = _i(j['semesterNumber']),
+      academicYearId = _i(j['academicYearId']),
       isFinalSemester = j['isFinalSemester'] == true,
       status = _i(j['status']);
+
+  // Khớp với AddClassSession. Có thể chuẩn bị lớp trước khi kích hoạt kỳ.
+  bool canOpenClass(Iterable<AcademicYearItem> years, DateTime today) =>
+      (status == 0 || status == 1) &&
+      _calendarDay(end) >= _calendarDay(today) &&
+      years.any(
+        (year) =>
+            year.id == academicYearId && year.isCurrent && year.status == 1,
+      );
 
   String get statusName => switch (status) {
     1 => 'Đang diễn ra',
@@ -1115,6 +1136,11 @@ class AdminClassSession {
   /// Chỉ cho xác nhận / huỷ khi lớp chưa hoàn thành hoặc chưa bị huỷ.
   bool get canConfirmOrCancel => status != 5 && status != 6;
   bool get awaitingPaymentApproval => status == 8;
+
+  bool canSchedule(Set<int> openSessionIds, DateTime today) =>
+      status == 3 &&
+      openSessionIds.contains(sessionId) &&
+      _calendarDay(endDate) >= _calendarDay(today);
 }
 
 class PaymentSummary {

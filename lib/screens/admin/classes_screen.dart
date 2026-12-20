@@ -119,7 +119,7 @@ class ClassSessionsScreen extends StatelessWidget {
 
     try {
       subjects = await SchoolApi.instance.subjects();
-      sessions = await SchoolApi.instance.sessions();
+      sessions = await SchoolApi.instance.classOpeningSessions();
 
       classes = classItem == null
           ? await SchoolApi.instance.classes()
@@ -135,10 +135,20 @@ class ClassSessionsScreen extends StatelessWidget {
 
     if (!context.mounted) return false;
 
-    if (subjects.isEmpty || sessions.isEmpty || classes.isEmpty) {
+    if (sessions.isEmpty) {
       showSnack(
         context,
-        'Cần tạo ít nhất 1 lớp / phòng học, 1 môn học và 1 học kỳ. '
+        'Không có học kỳ còn hiệu lực để mở lớp. '
+        'Kiểm tra năm học hiện tại và học kỳ trong Quản lý đào tạo.',
+        error: true,
+      );
+      return false;
+    }
+
+    if (subjects.isEmpty || classes.isEmpty) {
+      showSnack(
+        context,
+        'Cần tạo ít nhất 1 lớp / phòng học và 1 môn học. '
         'Tạo lớp tại Quản lý → Lớp / phòng học.',
         error: true,
       );
@@ -171,7 +181,7 @@ class ClassSessionsScreen extends StatelessWidget {
           kind: FieldKind.dropdown,
           options: [
             for (final s in sessions)
-              Opt(s.id, '${s.name} - ${s.academicYear}'),
+              Opt(s.id, '${s.name} - ${s.academicYear} • ${s.statusName}'),
           ],
         ),
         FieldSpec(

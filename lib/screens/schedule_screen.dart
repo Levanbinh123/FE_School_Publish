@@ -5,6 +5,7 @@ import '../core/school_api.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final bool teacher;
+  final bool isVisible;
 
   final ValueChanged<int>? onOpenAssignments;
   final ValueChanged<ScheduleItem>? onOpenClassLearning;
@@ -13,6 +14,7 @@ class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({
     super.key,
     required this.teacher,
+    this.isVisible = true,
     this.onOpenAssignments,
     this.onOpenClassLearning,
     this.onOpenAttendance,
@@ -31,10 +33,28 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   DateTime _selectedWeek = DateTime.now();
 
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     _loadData();
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (widget.isVisible) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // IndexedStack giữ trang cũ khi đổi mục. Lấy lại lịch khi quay về.
+    if (widget.isVisible && !oldWidget.isVisible) _loadData();
   }
 
   void _loadData() {
@@ -119,8 +139,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   bool _isScheduleOnDate(ScheduleItem schedule, DateTime date) {
-    final weekday = date.weekday % 7;
-    return schedule.day == weekday;
+    return schedule.occursOn(date);
   }
 
   List<ScheduleItem> _schedulesOfDay(

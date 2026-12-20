@@ -34,10 +34,13 @@ class SchoolApi {
 
   // ======================= LỊCH =======================
 
-  Future<List<ScheduleItem>> mySchedule() async =>
-      asList(await _c.get('/api/Schedule/my'))
-          .map(ScheduleItem.fromJson)
-          .toList();
+  Future<List<ScheduleItem>> mySchedule({bool includeHistory = false}) async {
+    final response = await _c.get(
+      '/api/Schedule/my',
+      query: includeHistory ? {'includeHistory': true} : null,
+    );
+    return asList(response).map(ScheduleItem.fromJson).toList();
+  }
 
   Future<List<ScheduleItem>> myTeachingSchedule() async =>
       asList(await _c.get('/api/Schedule/my-teaching'))
@@ -746,6 +749,13 @@ class SchoolApi {
       asList(await _c.get('/api/admin/sessions'))
           .map(SessionItem.fromJson)
           .toList();
+
+  // Chỉ dùng cho form mở lớp và xếp lịch. Báo cáo vẫn xem được kỳ cũ.
+  Future<List<SessionItem>> classOpeningSessions() async {
+    final (terms, years) = await (sessions(), academicYears()).wait;
+    final today = DateTime.now();
+    return terms.where((term) => term.canOpenClass(years, today)).toList();
+  }
 
   Future<void> setSessionState(int id, {required bool activate}) =>
       _c.put('/api/admin/sessions/${id}/${activate ? 'activate' : 'complete'}');

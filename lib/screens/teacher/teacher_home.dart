@@ -276,7 +276,11 @@ class _TeacherHomeState extends State<TeacherHome> {
   List<Widget> _buildPages(session) {
     return [
       // Trang 0: Lịch dạy.
-      ScheduleScreen(teacher: true, onOpenClassLearning: _openClassLearning),
+      ScheduleScreen(
+        teacher: true,
+        isVisible: _index == 0,
+        onOpenClassLearning: _openClassLearning,
+      ),
 
       // Trang 1: Điểm số.
       const TeacherScoresScreen(),

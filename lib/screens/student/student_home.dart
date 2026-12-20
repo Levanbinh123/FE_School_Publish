@@ -257,7 +257,11 @@ class _StudentHomeState extends State<StudentHome> {
     final colors = Theme.of(context).colorScheme;
 
     final pages = <Widget>[
-      ScheduleScreen(teacher: false, onOpenAssignments: _openClassLearning),
+      ScheduleScreen(
+        teacher: false,
+        isVisible: _index == 0,
+        onOpenAssignments: _openClassLearning,
+      ),
       const RegistrationScreen(),
       const ScoresScreen(),
       const FeesScreen(),

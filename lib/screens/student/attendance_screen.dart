@@ -30,7 +30,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Future<_AttData> _load() async {
     final results = await Future.wait([
       SchoolApi.instance.myAttendance(),
-      SchoolApi.instance.mySchedule(),
+      SchoolApi.instance.mySchedule(includeHistory: true),
     ]);
 
     final attendance = results[0] as List<AttendanceItem>;
