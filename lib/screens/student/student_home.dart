@@ -262,9 +262,9 @@ class _StudentHomeState extends State<StudentHome> {
         isVisible: _index == 0,
         onOpenAssignments: _openClassLearning,
       ),
-      const RegistrationScreen(),
-      const ScoresScreen(),
-      const FeesScreen(),
+      _index == 1 ? const RegistrationScreen() : const SizedBox.shrink(),
+      _index == 2 ? const ScoresScreen() : const SizedBox.shrink(),
+      _index == 3 ? const FeesScreen() : const SizedBox.shrink(),
       AccountScreen(session: session),
     ];
 

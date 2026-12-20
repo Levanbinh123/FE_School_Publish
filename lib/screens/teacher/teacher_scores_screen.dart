@@ -14,7 +14,9 @@ class TeacherScoresScreen extends StatefulWidget {
 class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
   List<TeacherClassSession> _classSessions = [];
   bool _loading = true;
-  String _searchText = '';
+  final _search = TextEditingController();
+  late final AppLifecycleListener _lifecycle;
+  int _request = 0;
 
   static const Color _primary = Color(0xFF3A3A3A);
   static const Color _background = Color(0xFFF6F6F6);
@@ -23,6 +25,18 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
   void initState() {
     super.initState();
     _loadClassSessions();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ModalRoute.of(context)?.isCurrent == true) _loadClassSessions();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _search.dispose();
+    super.dispose();
   }
 
   // ============================================================
@@ -30,27 +44,22 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
   // ============================================================
 
   Future<void> _loadClassSessions() async {
-    if (mounted) {
-      setState(() => _loading = true);
-    }
-
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _classSessions = [];
+      _search.clear();
+    });
     try {
-      final result = await SchoolApi.instance.teacherClassSessions();
-
-      if (!mounted) return;
-
+      final result = await SchoolApi.instance.currentScoreClasses();
+      if (!mounted || request != _request) return;
       setState(() {
         _classSessions = result.where((e) => !e.isCancelled).toList();
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _classSessions = [];
-        _loading = false;
-      });
-
+      if (!mounted || request != _request) return;
+      setState(() => _loading = false);
       _showMessage('Không tải được danh sách lớp học phần: $e');
     }
   }
@@ -74,7 +83,7 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
   // ============================================================
 
   List<TeacherClassSession> get _filteredSessions {
-    final keyword = _searchText.trim().toLowerCase();
+    final keyword = _search.text.trim().toLowerCase();
 
     if (keyword.isEmpty) return _classSessions;
 
@@ -97,6 +106,7 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
         builder: (_) => TeacherClassScoresScreen(classSession: item),
       ),
     );
+    if (mounted) await _loadClassSessions();
   }
 
   // ============================================================
@@ -195,7 +205,7 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Môn học đang phụ trách',
+                    'Môn phụ trách trong học kỳ hiện tại',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
 
@@ -231,15 +241,16 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
 
   Widget _buildSearch() {
     return TextField(
+      controller: _search,
       decoration: InputDecoration(
         hintText: 'Tìm môn học, lớp hoặc mã lớp học phần...',
         prefixIcon: const Icon(Icons.search),
 
-        suffixIcon: _searchText.isEmpty
+        suffixIcon: _search.text.isEmpty
             ? null
             : IconButton(
                 onPressed: () {
-                  setState(() => _searchText = '');
+                  setState(_search.clear);
                 },
                 icon: const Icon(Icons.close),
               ),
@@ -258,9 +269,7 @@ class _TeacherScoresScreenState extends State<TeacherScoresScreen> {
           horizontal: 14,
         ),
       ),
-      onChanged: (value) {
-        setState(() => _searchText = value);
-      },
+      onChanged: (_) => setState(() {}),
     );
   }
 

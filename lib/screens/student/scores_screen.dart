@@ -25,7 +25,8 @@ class _SessionScores {
 class _ScoresData {
   final List<_SessionScores> sessions;
 
-  const _ScoresData(this.sessions);
+  final StudentTranscript? transcript;
+  const _ScoresData(this.sessions, this.transcript);
 
   List<String> get academicYears {
     final years = sessions.map((e) => e.academicYear).toSet().toList();
@@ -78,10 +79,20 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
   // ======================== LOAD DATA ========================
 
+  // Bảng điểm chi tiết vẫn dùng được nếu dịch vụ GPA tạm thời lỗi.
+  Future<StudentTranscript?> _loadTranscript() async {
+    try {
+      return await SchoolApi.instance.myTranscript();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<_ScoresData> _load() async {
     final results = await Future.wait([
       SchoolApi.instance.myScores(),
       SchoolApi.instance.sessions(),
+      _loadTranscript(),
     ]);
 
     final scores = results[0] as List<StudentScoreViewModel>;
@@ -117,7 +128,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
       return a.session.semesterNumber.compareTo(b.session.semesterNumber);
     });
 
-    return _ScoresData(sessionResults);
+    return _ScoresData(sessionResults, results[2] as StudentTranscript?);
   }
 
   String _academicYearOf(SessionItem session) {
@@ -203,6 +214,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
             (e) => e.session.id == _selectedSessionId,
           );
 
+          final term = data.transcript?.terms[selectedSession.session.id];
           final annualRows = yearSessions.expand((e) => e.rows).toList();
 
           return RefreshIndicator(
@@ -215,6 +227,8 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
                 const SizedBox(height: 18),
 
+                _buildCumulative(data.transcript),
+                const SizedBox(height: 16),
                 _buildFilters(data, years, yearSessions),
 
                 const SizedBox(height: 16),
@@ -226,6 +240,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
                 _buildSemesterSummary(
                   selectedSession.rows,
                   selectedSession.session.name,
+                  term,
                 ),
 
                 const SizedBox(height: 20),
@@ -237,7 +252,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
                 if (selectedSession.rows.isEmpty)
                   _buildEmpty('Bạn chưa đăng ký môn học trong học kỳ này.')
                 else
-                  _buildExcelTable(selectedSession.rows),
+                  _buildExcelTable(selectedSession.rows, term),
 
                 const SizedBox(height: 16),
 
@@ -375,6 +390,65 @@ class _ScoresScreenState extends State<ScoresScreen> {
 
   // ======================== SUMMARY ========================
 
+  Widget _buildCumulative(StudentTranscript? data) {
+    if (data == null) {
+      return _card(
+        child: const Text(
+          'Chưa tải được GPA tích lũy. Nhấn Tải lại để thử lại.',
+        ),
+      );
+    }
+    final ready = data.credits > 0;
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'TÍCH LŨY TOÀN KHÓA',
+            style: TextStyle(
+              fontSize: 13,
+              color: primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _summaryValue(
+                  'GPA tích lũy',
+                  ready ? '${data.gpa.toStringAsFixed(2)} / 4' : '—',
+                  Icons.school_outlined,
+                ),
+              ),
+              Expanded(
+                child: _summaryValue(
+                  'Trung bình hệ 10',
+                  ready ? data.average.toStringAsFixed(2) : '—',
+                  Icons.bar_chart_outlined,
+                ),
+              ),
+              Expanded(
+                child: _summaryValue(
+                  'Tín chỉ đạt',
+                  '${data.passedCredits}',
+                  Icons.check_circle_outline,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            ready
+                ? 'Tính trên ${data.credits} tín chỉ. Mỗi môn chỉ tính một lần với điểm cao nhất trong các học kỳ đã chốt đủ điểm.'
+                : 'GPA tích lũy sẽ hiển thị khi có học kỳ đã chốt đủ điểm.',
+            style: const TextStyle(fontSize: 12, color: subText),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAnnualSummary(List<_ScoreRow> rows, String year) {
     final finalized = _finalizedRows(rows);
     final totalCredits = _totalCredits(finalized);
@@ -427,7 +501,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Có ${finalized.length} môn đã chốt điểm. '
+            'Có ${finalized.length} lượt học đã chốt điểm trong năm. '
             'Điểm trung bình được tính theo trọng số tín chỉ.',
             style: const TextStyle(fontSize: 11, color: subText),
           ),
@@ -436,7 +510,11 @@ class _ScoresScreenState extends State<ScoresScreen> {
     );
   }
 
-  Widget _buildSemesterSummary(List<_ScoreRow> rows, String semesterName) {
+  Widget _buildSemesterSummary(
+    List<_ScoreRow> rows,
+    String semesterName,
+    SemesterGpa? term,
+  ) {
     final finalized = _finalizedRows(rows);
     final pending = rows.where((e) {
       return e.score == null || !e.score!.isFinalized;
@@ -462,7 +540,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
               Expanded(
                 child: _summaryValue(
                   'GPA học kỳ',
-                  _averageGpa(rows),
+                  term?.complete == true ? term!.gpa.toStringAsFixed(2) : '—',
                   Icons.school_outlined,
                 ),
               ),
@@ -470,7 +548,9 @@ class _ScoresScreenState extends State<ScoresScreen> {
               Expanded(
                 child: _summaryValue(
                   'Điểm trung bình',
-                  _averageTotal(rows),
+                  term?.complete == true
+                      ? term!.average.toStringAsFixed(2)
+                      : '—',
                   Icons.show_chart,
                 ),
               ),
@@ -486,8 +566,7 @@ class _ScoresScreenState extends State<ScoresScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            '${finalized.length} môn đã chốt · '
-            '$totalCredits tín chỉ được tính',
+            '${finalized.length} môn đã chốt · $totalCredits tín chỉ đã chốt',
             style: const TextStyle(fontSize: 11, color: subText),
           ),
         ],
@@ -538,10 +617,14 @@ class _ScoresScreenState extends State<ScoresScreen> {
     );
   }
 
-  Widget _buildExcelTable(List<_ScoreRow> rows) {
+  Widget _buildExcelTable(List<_ScoreRow> rows, SemesterGpa? term) {
     final finalized = _finalizedRows(rows);
-    final average = _averageTotal(rows);
-    final averageGpa = _averageGpa(rows);
+    final average = term?.complete == true
+        ? term!.average.toStringAsFixed(2)
+        : '—';
+    final averageGpa = term?.complete == true
+        ? term!.gpa.toStringAsFixed(2)
+        : '—';
     final totalCredits = _totalCredits(finalized);
 
     return Container(
@@ -566,6 +649,8 @@ class _ScoresScreenState extends State<ScoresScreen> {
               _excelColumn('STT', 48),
               _excelColumn('Mã ĐK', 70),
               _excelColumn('Tên môn học', 190),
+              _excelColumn('Hình thức', 120),
+              _excelColumn('GPA tích lũy', 140),
               _excelColumn('Tín chỉ', 70),
               _excelColumn('Chuyên cần', 95),
               _excelColumn('Quiz', 75),
@@ -599,6 +684,12 @@ class _ScoresScreenState extends State<ScoresScreen> {
                       bold: true,
                     ),
 
+                    _excelCell(row.enroll.attempt.label, 120),
+                    _excelCell(switch (term?.counted[row.enroll.subjectId]) {
+                      true => 'Được tính',
+                      false => 'Đã chọn lần khác',
+                      null => term?.complete == false ? 'Chờ chốt đủ kỳ' : '—',
+                    }, 140),
                     _excelCell('${row.enroll.credits}', 70),
 
                     _excelCell(_formatScore(score?.attendanceScore), 95),
@@ -654,6 +745,8 @@ class _ScoresScreenState extends State<ScoresScreen> {
                     bold: true,
                   ),
 
+                  _excelCell('', 120),
+                  _excelCell('', 140),
                   _excelCell('$totalCredits', 70, bold: true),
 
                   _excelCell('—', 95),

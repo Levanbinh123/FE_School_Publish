@@ -283,7 +283,7 @@ class _TeacherHomeState extends State<TeacherHome> {
       ),
 
       // Trang 1: Điểm số.
-      const TeacherScoresScreen(),
+      _index == 1 ? const TeacherScoresScreen() : const SizedBox.shrink(),
 
       // Trang 2: Tài khoản.
       AccountScreen(session: session),

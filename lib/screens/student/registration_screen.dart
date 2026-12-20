@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../core/school_api.dart';
 
@@ -14,7 +15,6 @@ const Color _success = Color(0xFF52765F);
 const Color _successLight = Color(0xFFD4E3D8);
 
 const Color _danger = Color(0xFF985858);
-const Color _dangerLight = Color(0xFFEBD5D5);
 
 const Color _warning = Color(0xFF80663D);
 
@@ -36,6 +36,7 @@ class RegistrationScreen extends StatefulWidget {
 }
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
+  late final AppLifecycleListener _lifecycle;
   late Future<SessionItem?> _sessionFuture;
 
   int _reloadTick = 0;
@@ -44,6 +45,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   void initState() {
     super.initState();
     _sessionFuture = _loadActiveSession();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ModalRoute.of(context)?.isCurrent == true) _refresh();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<SessionItem?> _loadActiveSession() async {
@@ -64,7 +76,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _reloadTick++;
     });
 
-    await _sessionFuture;
+    // FutureBuilder hiển thị lỗi mạng và nút thử lại.
+    try {
+      await _sessionFuture;
+    } catch (_) {}
   }
 
   @override
@@ -372,10 +387,22 @@ class _AvailableTabState extends State<_AvailableTab> {
             borderRadius: BorderRadius.circular(16),
           ),
           title: const Text('Xác nhận đăng ký', style: TextStyle(color: _text)),
-          content: Text(
-            'Bạn có chắc chắn muốn đăng ký học phần '
-            '"${item.subjectName}" không?',
-            style: const TextStyle(color: _muted),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Đăng ký ${item.subjectName} · ${item.className}?'),
+              const SizedBox(height: 10),
+              _AttemptLabel(item.attempt),
+              if (item.attempt.kind != 'New') ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Lần học này có tính học phí. GPA tích lũy dùng điểm cao nhất của môn và chỉ tính tín chỉ một lần.',
+                  style: TextStyle(fontSize: 14, color: _muted),
+                ),
+              ],
+            ],
           ),
           actions: [
             TextButton(
@@ -407,6 +434,7 @@ class _AvailableTabState extends State<_AvailableTab> {
     } catch (e) {
       if (!mounted) return;
       _showMessage(e.toString());
+      if (e is ApiException && e.statusCode == 409) widget.onChanged();
     }
   }
 
@@ -482,6 +510,43 @@ class _AvailableTabState extends State<_AvailableTab> {
 // CARD LỚP CÓ THỂ ĐĂNG KÝ
 // ======================================================
 
+class _AttemptLabel extends StatelessWidget {
+  const _AttemptLabel(this.attempt);
+  final StudyAttempt attempt;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = attempt.kind == 'Improvement';
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: highlight ? _primary : _background,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            attempt.label,
+            style: TextStyle(
+              color: highlight ? Colors.white : _text,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (attempt.previous.isNotEmpty)
+          Text(
+            'Điểm tốt nhất trước đó · ${attempt.previous}',
+            style: const TextStyle(fontSize: 13, color: _muted),
+          ),
+      ],
+    );
+  }
+}
+
 class _AvailableCard extends StatelessWidget {
   final ClassSessionItem item;
   final VoidCallback onRegister;
@@ -524,6 +589,8 @@ class _AvailableCard extends StatelessWidget {
                 const Icon(Icons.menu_book_outlined, color: _primary),
               ],
             ),
+            const SizedBox(height: 10),
+            _AttemptLabel(item.attempt),
             const SizedBox(height: 12),
             _InfoLine(
               icon: Icons.groups_outlined,
@@ -868,6 +935,8 @@ class _EnrollmentCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            _AttemptLabel(item.attempt),
             if (item.className != null && item.className!.isNotEmpty) ...[
               const SizedBox(height: 10),
               _InfoLine(

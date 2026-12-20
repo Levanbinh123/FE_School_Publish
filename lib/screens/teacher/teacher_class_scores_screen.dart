@@ -22,6 +22,8 @@ class TeacherClassScoresScreen extends StatefulWidget {
 class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
   List<StudentScoreViewModel> _students = [];
 
+  late final AppLifecycleListener _lifecycle;
+  int _request = 0;
   bool _loadingStudents = true;
   bool _calculating = false;
   bool _requestingCorrection = false;
@@ -34,23 +36,39 @@ class _TeacherClassScoresScreenState extends State<TeacherClassScoresScreen> {
   void initState() {
     super.initState();
     _loadStudents();
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (!_calculating && ModalRoute.of(context)?.isCurrent == true) {
+        _loadStudents();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> _loadStudents() async {
-    if (mounted) setState(() => _loadingStudents = true);
+    if (!mounted) return;
+    final request = ++_request;
+    setState(() {
+      _loadingStudents = true;
+      _students = [];
+    });
 
     try {
       final result = await SchoolApi.instance.getClassSessionStudents(
         _classSessionId,
       );
 
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _students = result;
         _loadingStudents = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() => _loadingStudents = false);
       _showMessage('Không tải được bảng điểm: $e');
     }

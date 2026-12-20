@@ -46,7 +46,8 @@ class UserSession {
 // ===================== LỊCH HỌC =====================
 
 // Các ngày của lịch học là ngày trên lịch trường, không phải thời điểm UTC.
-int _calendarDay(DateTime date) => date.year * 10000 + date.month * 100 + date.day;
+int _calendarDay(DateTime date) =>
+    date.year * 10000 + date.month * 100 + date.day;
 
 class ScheduleItem {
   final int id;
@@ -464,6 +465,19 @@ class SePayVerificationItem {
 class FeeItem {
   final int id, studentId, subjectId, sessionId, credits;
   final String? studentName, sessionName;
+  final String? academicYear, attemptKind;
+
+  String get termLabel {
+    final name = sessionName?.trim() ?? '';
+    return name.isEmpty ? 'Học kỳ #$sessionId' : name;
+  }
+
+  String get attemptLabel => StudyAttempt.labelFor(attemptKind);
+  String get termAndYear => [
+    termLabel,
+    if (academicYear?.isNotEmpty == true && !termLabel.contains(academicYear!))
+      academicYear!,
+  ].join(' · ');
   final String subjectName;
   final double pricePerCredit, amount, lateFee, totalAmount;
   final DateTime dueDate;
@@ -487,6 +501,8 @@ class FeeItem {
       subjectName = (j['subjectName'] ?? 'Môn #${j['subjectId']}') as String,
       sessionId = _i(j['sessionId']),
       sessionName = j['sessionName'] as String?,
+      academicYear = j['academicYear'] as String?,
+      attemptKind = j['attemptKind'] as String?,
       credits = _i(j['credits']),
       pricePerCredit = _d(j['pricePerCredit']),
       amount = _d(j['amount']),
@@ -507,9 +523,9 @@ class FeeItem {
               Map<String, dynamic>.from(j['studentEvidence'] as Map),
             )
           : null,
-      adminActions = asListDyn(j['adminActions'])
-          .map(FeeOperationItem.fromJson)
-          .toList(),
+      adminActions = asListDyn(
+        j['adminActions'],
+      ).map(FeeOperationItem.fromJson).toList(),
       paymentMethod = j['paymentMethod'] as String?,
       transactionId = j['transactionId'] as String?,
       settlementReference = j['settlementReference'] as String?,
@@ -649,9 +665,9 @@ class SettlementReviewData {
       canConfirm = j['canConfirm'] == true,
       canDownloadStatement = j['canDownloadStatement'] == true,
       blockReason = j['blockReason'] as String?,
-      transactions = asListDyn(j['transactions'])
-          .map(SettlementTransactionItem.fromJson)
-          .toList(),
+      transactions = asListDyn(
+        j['transactions'],
+      ).map(SettlementTransactionItem.fromJson).toList(),
       evidence = j['evidence'] is Map
           ? SettlementEvidenceItem.fromJson(
               Map<String, dynamic>.from(j['evidence'] as Map),
@@ -663,7 +679,70 @@ class SettlementReviewData {
 }
 
 // ===================== ĐĂNG KÝ HỌC PHẦN =====================
+class StudyAttempt {
+  final String kind;
+  final String grade;
+  final double? score;
+  final String term;
+
+  StudyAttempt.fromJson(Map<String, dynamic>? j)
+    : kind = j?['kind'] as String? ?? 'New',
+      grade = j?['previousGrade'] as String? ?? '',
+      score = (j?['previousScore'] as num?)?.toDouble(),
+      term = j?['previousTerm'] as String? ?? '';
+
+  String get label => labelFor(kind);
+
+  static String labelFor(String? kind) => switch (kind) {
+    'Improvement' => 'Học cải thiện',
+    'Retake' => 'Học lại',
+    'New' => 'Học mới',
+    _ => 'Chưa xác định',
+  };
+
+  String get previous => [
+    if (grade.isNotEmpty) grade,
+    if (score != null) '${score!.toStringAsFixed(2)}/10',
+    if (term.isNotEmpty) term,
+  ].join(' · ');
+}
+
+class SemesterGpa {
+  final bool complete;
+  final double gpa;
+  final double average;
+  final Map<int, bool?> counted;
+  SemesterGpa.fromJson(Map<String, dynamic> j)
+    : complete = j['isCompleted'] == true,
+      gpa = _d(j['gpa4']),
+      average = _d(j['average10']),
+      counted = {
+        for (final subject in j['subjects'] as List? ?? const [])
+          _i(subject['subjectId']): subject['countsTowardCumulative'] as bool?,
+      };
+}
+
+class StudentTranscript {
+  final double gpa;
+  final double average;
+  final int credits;
+  final int passedCredits;
+  final Map<int, SemesterGpa> terms;
+  StudentTranscript.fromJson(Map<String, dynamic> j)
+    : gpa = _d(j['cumulativeGpa4']),
+      average = _d(j['cumulativeAverage10']),
+      credits = _i(j['cumulativeCredits']),
+      passedCredits = _i(j['cumulativePassedCredits']),
+      terms = {
+        for (final term in j['semesters'] as List? ?? const [])
+          _i(term['sessionId']): SemesterGpa.fromJson(
+            term as Map<String, dynamic>,
+          ),
+      };
+}
+
 class ClassSessionItem {
+  final StudyAttempt attempt;
   final int id;
   final String className;
   final String subjectName;
@@ -678,7 +757,8 @@ class ClassSessionItem {
   final DateTime endDate;
 
   ClassSessionItem.fromJson(Map<String, dynamic> j)
-    : id = _i(j['id']),
+    : attempt = StudyAttempt.fromJson(j['attempt'] as Map<String, dynamic>?),
+      id = _i(j['id']),
       className = (j['className'] ?? '') as String,
       subjectName = (j['subjectName'] ?? '') as String,
       sessionId = _i(j['sessionId']),
@@ -705,6 +785,7 @@ class ClassSessionItem {
 }
 
 class EnrollItem {
+  final StudyAttempt attempt;
   final int id;
   final int subjectId;
   final String subjectName;
@@ -716,7 +797,8 @@ class EnrollItem {
   final int credits;
 
   EnrollItem.fromJson(Map<String, dynamic> j)
-    : id = _i(j['id']),
+    : attempt = StudyAttempt.fromJson(j['attempt'] as Map<String, dynamic>?),
+      id = _i(j['id']),
       subjectId = _i(j['subjectId']),
       subjectName = (j['subjectName'] ?? '') as String,
       sessionId = _i(j['sessionId']),
@@ -1192,8 +1274,9 @@ class StudyPeriodItem {
 
     final time = value.toString().trim();
 
-    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$')
-        .firstMatch(time);
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$',
+    ).firstMatch(time);
 
     if (match == null) return time;
 

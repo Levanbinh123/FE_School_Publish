@@ -49,6 +49,11 @@ class SchoolApi {
 
   // ======================= STUDENT =======================
 
+  Future<StudentTranscript> myTranscript() async {
+    final result = await _c.get('/api/student/gpa/transcript');
+    return StudentTranscript.fromJson(result as Map<String, dynamic>);
+  }
+
   Future<List<StudentScoreViewModel>> myScores() async =>
       asList(await _c.get('/api/student/scores'))
           .map(StudentScoreViewModel.fromJson)
@@ -249,25 +254,7 @@ class SchoolApi {
       query: {'sessionId': sessionId},
     );
 
-    print('========== AVAILABLE CLASS SESSIONS ==========');
-    print('RAW RESPONSE: $res');
-
-    final data = unwrapData(res);
-
-    print('UNWRAPPED DATA: $data');
-
-    final list = asList(data);
-
-    for (final item in list) {
-      print('CLASS SESSION JSON: $item');
-    }
-
-    final result = list.map(ClassSessionItem.fromJson).toList();
-
-    print('TOTAL CLASS SESSIONS: ${result.length}');
-    print('==============================================');
-
-    return result;
+    return asList(unwrapData(res)).map(ClassSessionItem.fromJson).toList();
   }
 
   Future<List<EnrollItem>> myEnrollments(int sessionId) async => asList(
@@ -386,6 +373,11 @@ class SchoolApi {
   // ============================================================
   // TEACHER - GET ALL SCORES
   // ============================================================
+
+  Future<List<TeacherClassSession>> currentScoreClasses() async =>
+      asList(await _c.get('/api/teacher/scores/classes'))
+          .map(TeacherClassSession.fromJson)
+          .toList();
 
   Future<List<StudentScoreViewModel>> teacherScores() async {
     final res = await _c.get('/api/teacher/scores');
