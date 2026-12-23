@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,8 +23,36 @@ class _FeesScreenState extends State<FeesScreen> {
   _FeeFilter _filter = _FeeFilter.all;
   final _query = TextEditingController();
 
+  Timer? _timer;
+  int? _waiting;
+  bool _elapsed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final q = Uri.base.queryParameters;
+    if (q['gatewayResult'] != 'success' || q['status'] == 'success') return;
+    final id = int.tryParse(q['feeId'] ?? '');
+    if (id == null || !(q['invoice'] ?? '').startsWith('SPF${id}_')) return;
+    _waiting = id;
+    _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (!mounted || _waiting == null) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _reloadTick++;
+        if (timer.tick >= 12) {
+          _elapsed = true;
+          timer.cancel();
+        }
+      });
+    });
+  }
+
   @override
   void dispose() {
+    _timer?.cancel();
     _query.dispose();
     super.dispose();
   }
@@ -42,6 +71,11 @@ class _FeesScreenState extends State<FeesScreen> {
   Future<List<FeeItem>> _load() async {
     final list = await SchoolApi.instance.myFees();
 
+    if (mounted && _waiting != null &&
+        !list.any((f) => f.id == _waiting && f.isOutstanding)) {
+      _timer?.cancel();
+      _waiting = null;
+    }
     list.sort((a, b) {
       if (a.isPaid != b.isPaid) {
         return a.isPaid ? 1 : -1;
@@ -294,6 +328,15 @@ class _FeesScreenState extends State<FeesScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
+                if (_waiting != null)
+                  Card(child: ListTile(
+                    leading: const Icon(Icons.schedule),
+                    title: Text(_elapsed ? 'Chưa xác nhận được học phí #$_waiting'
+                        : 'Đang xác nhận học phí #$_waiting'),
+                    subtitle: Text(_elapsed
+                        ? 'Nếu đã chuyển tiền, đừng trả lại lần nữa. Hãy làm mới hoặc gửi mã đơn cho quản trị viên.'
+                        : 'Trang tự cập nhật mỗi 10 giây. Nếu đã chuyển tiền, vui lòng không thanh toán lại.'),
+                  )),
                 _buildOverview(
                   total: total,
                   paid: paid,
@@ -741,7 +784,7 @@ Minh chứng chỉ hỗ trợ kiểm tra, không tự xác nhận đã thanh to�
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
-    onPressed: _openingPayment ? null : () => _choosePayment(context, fee),
+    onPressed: _openingPayment || fee.id == _waiting ? null : () => _choosePayment(context, fee),
     icon: _openingPayment
         ? const SizedBox(
             width: 15,
