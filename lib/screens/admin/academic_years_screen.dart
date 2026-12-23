@@ -1,3 +1,4 @@
+import 'year_minutes.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
@@ -81,17 +82,14 @@ class AcademicYearsScreen extends StatelessWidget {
   }
 
   Future<bool?> _close(BuildContext context, AcademicYearItem y) async {
+    final token = await reviewYear(context, y);
+    if (token == null || !context.mounted) return false;
     final message = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CloseAcademicYearDialog(
         year: y,
-        onSubmit: (signature) => SchoolApi.instance.closeAcademicYear(
-          y.id,
-          confirmation: 'Tôi xác nhận đã rà soát toàn bộ dữ liệu và đồng ý '
-              'đóng năm học ${y.displayName}.',
-          signature: signature,
-        ),
+        onSubmit: (signature) => signYear(y, token, signature),
       ),
     );
 
@@ -199,7 +197,13 @@ class AcademicYearsScreen extends StatelessWidget {
             visible: (y) => y.status == 1,
           ),
           RowAction<AcademicYearItem>(
-            'Đóng năm học',
+            'Tải biên bản PDF',
+            Icons.picture_as_pdf_outlined,
+            downloadYear,
+            visible: (y) => y.status == 3,
+          ),
+          RowAction<AcademicYearItem>(
+            'Xem biên bản và ký',
             Icons.lock_outline,
             _close,
             danger: true,
